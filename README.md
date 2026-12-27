@@ -27,3 +27,16 @@ The schema is identical everywhere (`ams_records`, `ams_grants`,
 Moving a deployment from D1 to PostgreSQL means changing the driver
 and copying rows; provider, HTTP API, and MCP adapter do not change.
 The same contract test suite runs against all four drivers.
+
+## Self-deploy on Cloudflare
+
+`deploy/cloudflare/` contains a Worker entry backed by D1. Create a D1
+database, copy `wrangler.toml.example` to `wrangler.toml` with your
+database id, and `wrangler deploy`. The schema is created on first use.
+
+## License
+
+AGPL-3.0. The AMS specification and agent plugin in the standard
+repository are Apache-2.0; this provider implementation is AGPL-3.0 so
+hosted derivatives stay open. Self-deployment for your own use is
+unaffected.
