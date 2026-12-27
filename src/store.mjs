@@ -42,8 +42,8 @@ export class Provider {
   }
 
   async createGrant(owner, { kind, grantee, scope = "all", expires_at = null }) {
-    if (!["share", "assist", "training"].includes(kind))
-      throw new Error("kind must be share, assist, or training");
+    if (!["share", "assist", "training", "connector_plaintext"].includes(kind))
+      throw new Error("kind must be share, assist, training, or connector_plaintext");
     const grant = { id: randomUUID(), owner, kind, grantee, scope,
       expires_at, revoked: false, created_at: new Date().toISOString() };
     await this.db.putGrant(grant);
@@ -212,7 +212,7 @@ export class Provider {
         skip("invalid_grant"); continue;
       }
       if (revoked.has(id)) { skip("revoked"); continue; }
-      if (!["assist", "training", "share"].includes(g.kind) ||
+      if (!["assist", "training", "share", "connector_plaintext"].includes(g.kind) ||
           !(g.scope === "all" || Array.isArray(g.scope)) ||
           (g.expires_at !== null && typeof g.expires_at !== "string")) {
         skip("invalid_grant"); continue;

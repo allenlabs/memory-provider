@@ -15,7 +15,40 @@ const translations = {
     invalid: "이메일 주소를 확인해 주세요.",
     success: "대기 명단에 등록됐어요. 초대장이 준비되면 이메일로 보내드릴게요.",
     failure: "이메일 주소를 저장하지 못했어요. 다시 시도해 주세요.",
-    language: "언어 선택"
+    language: "언어 선택",
+    connectBadge: "외부 저장소",
+    connectTitle: "Notion 연결",
+    connectIntro: "내 Notion 데이터베이스에 Itnory 메모리를 동기화할 수 있어요. Notion 토큰은 서버에 저장되거나 기록되지 않으며 요청 시에만 일회성으로 사용돼요. 원하면 이 브라우저의 localStorage에만 보관할 수 있어요.",
+    plaintextWarningTitle: "평문 grant 경고:",
+    plaintextWarning: "Sealed/Share 암호문은 별도 권한 없이 동기화돼요. Assist 평문 레코드를 Notion으로 보내려면 명시적인 connector_plaintext grant가 필요해요. 평문이 Notion에 저장되면 Notion 운영자 및 워크스페이스 권한 범위에 노출되며 Sealed 보장이 적용되지 않아요.",
+    apiTokenLabel: "Itnory 액세스 토큰 (Bearer)",
+    apiTokenPlaceholder: "내 Itnory Bearer 토큰",
+    notionTokenLabel: "Notion Integration 토큰",
+    notionTokenPlaceholder: "secret_... 또는 ntn_...",
+    databaseIdLabel: "Notion 데이터베이스 ID",
+    databaseIdPlaceholder: "32자리 데이터베이스 ID 또는 UUID",
+    rememberToken: "이 브라우저 localStorage에 토큰 저장",
+    savedTokenLabel: "저장된 토큰:",
+    savedTokenNone: "없음 (요청 시에만 사용)",
+    testToken: "토큰 유효성 검사",
+    syncNow: "지금 동기화",
+    rotateToken: "새 토큰으로 교체 (Rotate)",
+    deleteToken: "저장된 토큰 삭제",
+    connectTesting: "Notion 토큰 유효성을 검사하는 중…",
+    connectTestValid: "Notion 토큰이 유효해요.",
+    connectTestValidDb: "Notion 토큰과 데이터베이스({db}) 접근이 확인됐어요.",
+    connectTestInvalid: "Notion 토큰이 유효하지 않아요.",
+    connectTestDbDenied: "토큰은 유효하지만 데이터베이스에 접근할 수 없어요. Integration 공유 설정을 확인해 주세요.",
+    connectSyncing: "Notion으로 레코드를 동기화하는 중…",
+    connectSynced: "동기화 완료: {pushed}건 전송, {skipped}건 건너뜀.",
+    connectSavedLocal: "토큰을 이 브라우저의 localStorage에 저장했어요. 서버에는 저장되지 않아요.",
+    connectRotated: "저장된 Notion 토큰을 새 토큰으로 교체했어요.",
+    connectRotatePrompt: "교체할 새 Notion 토큰을 입력한 뒤 다시 눌러 주세요.",
+    connectDeleted: "브라우저에 저장된 Notion 토큰을 삭제했어요.",
+    connectUnauthorized: "Itnory 액세스 토큰을 확인해 주세요.",
+    connectInvalid: "Notion 토큰과 데이터베이스 ID를 확인해 주세요.",
+    connectTokenRequired: "Notion 토큰을 입력해 주세요.",
+    connectError: "요청을 처리하지 못했어요. 잠시 후 다시 시도해 주세요."
   },
   en: {
     title: "Itnory — Private memory for AI agents",
@@ -33,7 +66,40 @@ const translations = {
     invalid: "Please check your email address.",
     success: "You’re on the waitlist. We’ll email you when your invite is ready.",
     failure: "We couldn’t save your email. Please try again.",
-    language: "Language"
+    language: "Language",
+    connectBadge: "External store",
+    connectTitle: "Connect Notion",
+    connectIntro: "Sync Itnory memories to your Notion database. Your Notion token is never stored or logged on the server — it is used only for each request. Optionally keep it only in this browser’s localStorage.",
+    plaintextWarningTitle: "Plaintext grant warning:",
+    plaintextWarning: "Sealed and Share ciphertexts sync without extra permission. Pushing Assist plaintext records to Notion requires an explicit connector_plaintext grant. Once stored as plaintext in Notion, the content is subject to Notion’s operator and workspace permissions and is outside the Sealed guarantee.",
+    apiTokenLabel: "Itnory access token (Bearer)",
+    apiTokenPlaceholder: "Your Itnory Bearer token",
+    notionTokenLabel: "Notion integration token",
+    notionTokenPlaceholder: "secret_... or ntn_...",
+    databaseIdLabel: "Notion database ID",
+    databaseIdPlaceholder: "32-char database ID or UUID",
+    rememberToken: "Save token in browser localStorage",
+    savedTokenLabel: "Saved token:",
+    savedTokenNone: "None (sent per request only)",
+    testToken: "Test token",
+    syncNow: "Sync now",
+    rotateToken: "Rotate token",
+    deleteToken: "Delete saved token",
+    connectTesting: "Testing Notion token…",
+    connectTestValid: "Notion token is valid.",
+    connectTestValidDb: "Notion token and database ({db}) access verified.",
+    connectTestInvalid: "Notion token is invalid.",
+    connectTestDbDenied: "Token is valid, but the database is not accessible. Check integration sharing.",
+    connectSyncing: "Syncing records to Notion…",
+    connectSynced: "Sync complete: {pushed} pushed, {skipped} skipped.",
+    connectSavedLocal: "Saved token in this browser’s localStorage. Nothing was stored on the server.",
+    connectRotated: "Replaced saved Notion token with the new token.",
+    connectRotatePrompt: "Enter a new Notion token above, then click Rotate again.",
+    connectDeleted: "Deleted saved Notion token from this browser.",
+    connectUnauthorized: "Please check your Itnory access token.",
+    connectInvalid: "Please check your Notion token and database ID.",
+    connectTokenRequired: "Please enter a Notion token.",
+    connectError: "Something went wrong. Please try again."
   }
 };
 
@@ -64,24 +130,44 @@ export function landing(query, header) {
 <style>
 * { box-sizing:border-box }
 body { margin:0 auto; width:min(92%,1000px); background:#f7f8f2; color:#123e36; font:17px/1.55 system-ui,sans-serif }
-header, article div { display:flex; align-items:center; justify-content:space-between }
+header, article div, .connect-head { display:flex; align-items:center; justify-content:space-between }
 header { padding:22px 0; border-bottom:1px solid #ccd8cd }
-strong { font-size:28px; letter-spacing:-1.5px }
+header strong { font-size:28px; letter-spacing:-1.5px }
 span { background:#d5f6bc; padding:5px 14px; border-radius:30px; font-size:14px; font-weight:600 }
-section { text-align:center; padding:clamp(42px,7vw,80px) 0 32px }
+.hero { text-align:center; padding:clamp(42px,7vw,80px) 0 32px }
 h1 { font:normal clamp(42px,7vw,80px)/1.02 Georgia,serif; letter-spacing:-.05em; margin:0 }
 p { color:#425f57; margin:12px 0 0 }
-section p { max-width:590px; margin:24px auto }
+.hero p { max-width:590px; margin:24px auto }
 form, aside { display:flex; gap:12px; flex-wrap:wrap }
-form { max-width:490px; margin:auto }
+.hero form { max-width:490px; margin:auto }
 input,button { font:inherit; padding:14px 18px; border-radius:10px }
-input { flex:2 1 220px; min-width:0; border:1px solid #96ada2 }
+input { flex:2 1 220px; min-width:0; border:1px solid #96ada2; background:white; color:#123e36 }
 button { flex:1 0 auto; background:#123e36; color:white; border:none; cursor:pointer }
 button:hover { background:#216554 }
+button:disabled { opacity:.55; cursor:not-allowed }
+button.secondary { background:white; color:#123e36; border:1px solid #96ada2 }
+button.secondary:hover { background:#eef3ea }
+button.danger { background:white; color:#8f1d1d; border:1px solid #d9a3a3 }
+button.danger:hover { background:#fdf1f1 }
 output { display:block; margin-top:12px; font-size:15px }
 aside { gap:20px }
-main > p { margin:20px 0 48px }
-article { flex:1 1 320px; background:white; padding:28px; border:1px solid #dbe2d9; border-radius:18px }
+main > p { margin:20px 0 36px }
+article, .connect { flex:1 1 320px; background:white; padding:28px; border:1px solid #dbe2d9; border-radius:18px }
+.connect { margin:0 0 56px; text-align:left }
+.warning { margin:18px 0 22px; padding:14px 16px; background:#fff7e6; border:1px solid #e6c687; border-radius:12px; color:#5c3d00; font-size:15px }
+.warning strong { font-weight:700 }
+.connect-form { flex-direction:column; gap:14px; max-width:none; margin:0 }
+.connect-form label { display:flex; flex-direction:column; gap:6px; font-size:15px; font-weight:600; color:#123e36 }
+.connect-form input { flex:none; width:100% }
+.connect-form label.checkbox-label { flex-direction:row; align-items:center; gap:10px; font-weight:500; cursor:pointer }
+.connect-form label.checkbox-label input { width:auto; padding:0; margin:0; accent-color:#123e36 }
+.saved-token { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; padding:12px 14px; background:#f7f8f2; border:1px solid #dbe2d9; border-radius:12px; font-size:15px }
+.saved-token-info { display:flex; align-items:center; gap:8px; flex-wrap:wrap }
+.saved-token code { font-family:ui-monospace,SFMono-Regular,Menlo,monospace; background:white; padding:2px 8px; border:1px solid #dbe2d9; border-radius:6px; color:#123e36 }
+.saved-token-actions { display:flex; gap:8px; flex-wrap:wrap }
+.saved-token-actions button { padding:8px 12px; font-size:14px }
+.actions { display:flex; gap:10px; flex-wrap:wrap; margin-top:4px }
+.actions button { flex:0 1 auto }
 h2 { margin:0; letter-spacing:-1px }
 header { flex-wrap:wrap; gap:10px }
 header span { margin-right:auto }
@@ -97,14 +183,14 @@ h1:lang(ko) { font-family:system-ui,sans-serif; line-height:1.2; font-size:clamp
   <a href="?lang=en" lang="en" aria-label="English" aria-current="${lang === 'en'}">EN</a>
 </nav></header>
 <main>
-<section>
+<section class="hero">
 <h1>${copy.headline}</h1>
 <p>${copy.intro}</p>
-<form action="/api/waitlist" method="post">
+<form id="waitlist-form" action="/api/waitlist" method="post">
   <input type="email" name="email" aria-label="${copy.email}" autocomplete="email" placeholder="you@example.com" required maxlength="254">
   <button>${copy.join}</button>
 </form>
-<output aria-live="polite">${copy.note}</output>
+<output id="waitlist-output" aria-live="polite">${copy.note}</output>
 </section>
 <aside aria-label="${copy.plans}">
 <article>
@@ -117,27 +203,300 @@ h1:lang(ko) { font-family:system-ui,sans-serif; line-height:1.2; font-size:clamp
 </article>
 </aside>
 <p>${copy.scope}</p>
+<section class="connect" aria-labelledby="connect-title">
+<div class="connect-head"><h2 id="connect-title">${copy.connectTitle}</h2><span>${copy.connectBadge}</span></div>
+<p>${copy.connectIntro}</p>
+<div class="warning" role="note"><strong>${copy.plaintextWarningTitle}</strong> ${copy.plaintextWarning}</div>
+<form id="notion-form" class="connect-form" action="/api/sync/notion" method="post">
+  <label>${copy.apiTokenLabel}
+    <input type="password" name="api_token" autocomplete="off" placeholder="${copy.apiTokenPlaceholder}" required>
+  </label>
+  <label>${copy.notionTokenLabel}
+    <input type="password" name="token" autocomplete="off" placeholder="${copy.notionTokenPlaceholder}" maxlength="512">
+  </label>
+  <label>${copy.databaseIdLabel}
+    <input type="text" name="database_id" autocomplete="off" placeholder="${copy.databaseIdPlaceholder}" maxlength="128">
+  </label>
+  <label class="checkbox-label">
+    <input type="checkbox" id="notion-remember" name="remember_local">
+    ${copy.rememberToken}
+  </label>
+  <div id="notion-saved-box" class="saved-token">
+    <div class="saved-token-info">
+      <strong>${copy.savedTokenLabel}</strong>
+      <code id="notion-masked-token">${copy.savedTokenNone}</code>
+    </div>
+    <div class="saved-token-actions">
+      <button type="button" id="notion-rotate" class="secondary">${copy.rotateToken}</button>
+      <button type="button" id="notion-delete" class="danger">${copy.deleteToken}</button>
+    </div>
+  </div>
+  <div class="actions">
+    <button type="button" id="notion-test" class="secondary">${copy.testToken}</button>
+    <button type="submit" id="notion-sync">${copy.syncNow}</button>
+  </div>
+</form>
+<output id="notion-output" aria-live="polite"></output>
+</section>
 </main>
 <script>
-const form = document.querySelector("form");
-const message = document.querySelector("output");
-form.addEventListener("submit", async event => {
+const waitlistForm = document.getElementById("waitlist-form");
+const waitlistMessage = document.getElementById("waitlist-output");
+waitlistForm.addEventListener("submit", async event => {
   event.preventDefault();
-  const button = form.querySelector("button");
+  const button = waitlistForm.querySelector("button");
   button.disabled = true;
-  message.textContent = ${JSON.stringify(copy.joining)};
+  waitlistMessage.textContent = ${JSON.stringify(copy.joining)};
   try {
-    const response = await fetch(form.action, { method: "POST", body: new FormData(form) });
+    const response = await fetch(waitlistForm.action, { method: "POST", body: new FormData(waitlistForm) });
     if (response.status === 400) {
-      message.textContent = ${JSON.stringify(copy.invalid)};
+      waitlistMessage.textContent = ${JSON.stringify(copy.invalid)};
     } else if (response.ok) {
-      message.textContent = ${JSON.stringify(copy.success)};
-      form.reset();
+      waitlistMessage.textContent = ${JSON.stringify(copy.success)};
+      waitlistForm.reset();
     } else throw new Error();
   } catch {
-    message.textContent = ${JSON.stringify(copy.failure)};
+    waitlistMessage.textContent = ${JSON.stringify(copy.failure)};
   } finally {
     button.disabled = false;
+  }
+});
+
+const STORAGE_KEY = "itnory.notion.connection";
+const notionForm = document.getElementById("notion-form");
+const notionOutput = document.getElementById("notion-output");
+const rememberCheckbox = document.getElementById("notion-remember");
+const maskedTokenEl = document.getElementById("notion-masked-token");
+const testBtn = document.getElementById("notion-test");
+const syncBtn = document.getElementById("notion-sync");
+const rotateBtn = document.getElementById("notion-rotate");
+const deleteBtn = document.getElementById("notion-delete");
+const connectCopy = ${JSON.stringify({
+  savedNone: copy.savedTokenNone,
+  testing: copy.connectTesting,
+  testValid: copy.connectTestValid,
+  testValidDb: copy.connectTestValidDb,
+  testInvalid: copy.connectTestInvalid,
+  testDbDenied: copy.connectTestDbDenied,
+  syncing: copy.connectSyncing,
+  synced: copy.connectSynced,
+  savedLocal: copy.connectSavedLocal,
+  rotated: copy.connectRotated,
+  rotatePrompt: copy.connectRotatePrompt,
+  deleted: copy.connectDeleted,
+  unauthorized: copy.connectUnauthorized,
+  invalid: copy.connectInvalid,
+  tokenRequired: copy.connectTokenRequired,
+  error: copy.connectError,
+})};
+
+function maskToken(token) {
+  if (!token) return "";
+  if (token.length <= 10) return "••••••••";
+  return token.slice(0, 4) + "••••••••" + token.slice(-4);
+}
+
+function isValidToken(value) {
+  return typeof value === "string" && value.length > 0 && value.length <= 512 && !/[\\s\\x00-\\x1f]/.test(value);
+}
+
+function readSaved() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (parsed && typeof parsed.token === "string" && parsed.token.trim()) {
+      return {
+        token: parsed.token.trim(),
+        database_id: typeof parsed.database_id === "string" ? parsed.database_id.trim() : "",
+      };
+    }
+  } catch {}
+  return null;
+}
+
+function writeSaved(token, databaseId) {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({
+      token,
+      database_id: databaseId || "",
+    }));
+  } catch {}
+}
+
+function clearSaved() {
+  try {
+    localStorage.removeItem(STORAGE_KEY);
+  } catch {}
+}
+
+function updateSavedUI() {
+  const saved = readSaved();
+  if (saved) {
+    maskedTokenEl.textContent = maskToken(saved.token);
+    rememberCheckbox.checked = true;
+    deleteBtn.disabled = false;
+  } else {
+    maskedTokenEl.textContent = connectCopy.savedNone;
+    deleteBtn.disabled = true;
+  }
+}
+
+function authHeaders() {
+  const bearer = notionForm.elements.api_token.value.trim();
+  return bearer ? { Authorization: "Bearer " + bearer } : {};
+}
+
+function setConnectDisabled(disabled) {
+  for (const btn of notionForm.querySelectorAll("button")) btn.disabled = disabled;
+  if (!disabled) updateSavedUI();
+}
+
+function resolveCredentials() {
+  const saved = readSaved();
+  const typedToken = notionForm.elements.token.value.trim();
+  const typedDbId = notionForm.elements.database_id.value.trim();
+  const token = typedToken || saved?.token || "";
+  const databaseId = typedDbId || saved?.database_id || "";
+  return { saved, typedToken, token, databaseId };
+}
+
+function persistIfRemembered(token, databaseId, typedToken) {
+  if (!rememberCheckbox.checked || !isValidToken(token)) return;
+  const saved = readSaved();
+  if (typedToken || !saved || saved.database_id !== databaseId) {
+    writeSaved(token, databaseId);
+    if (typedToken) notionForm.elements.token.value = "";
+    updateSavedUI();
+  }
+}
+
+const initialSaved = readSaved();
+if (initialSaved?.database_id && !notionForm.elements.database_id.value) {
+  notionForm.elements.database_id.value = initialSaved.database_id;
+}
+updateSavedUI();
+
+rememberCheckbox.addEventListener("change", () => {
+  if (rememberCheckbox.checked) {
+    const typedToken = notionForm.elements.token.value.trim();
+    if (typedToken) {
+      if (!isValidToken(typedToken)) {
+        rememberCheckbox.checked = false;
+        notionOutput.textContent = connectCopy.invalid;
+        return;
+      }
+      writeSaved(typedToken, notionForm.elements.database_id.value.trim());
+      notionForm.elements.token.value = "";
+      updateSavedUI();
+      notionOutput.textContent = connectCopy.savedLocal;
+    }
+  } else if (readSaved()) {
+    clearSaved();
+    updateSavedUI();
+    notionOutput.textContent = connectCopy.deleted;
+  }
+});
+
+rotateBtn.addEventListener("click", () => {
+  const newToken = notionForm.elements.token.value.trim();
+  if (!newToken) {
+    notionForm.elements.token.focus();
+    notionOutput.textContent = connectCopy.rotatePrompt;
+    return;
+  }
+  if (!isValidToken(newToken)) {
+    notionOutput.textContent = connectCopy.invalid;
+    return;
+  }
+  const saved = readSaved();
+  const databaseId = notionForm.elements.database_id.value.trim() || saved?.database_id || "";
+  writeSaved(newToken, databaseId);
+  rememberCheckbox.checked = true;
+  notionForm.elements.token.value = "";
+  updateSavedUI();
+  notionOutput.textContent = connectCopy.rotated;
+});
+
+deleteBtn.addEventListener("click", () => {
+  clearSaved();
+  rememberCheckbox.checked = false;
+  notionForm.elements.token.value = "";
+  updateSavedUI();
+  notionOutput.textContent = connectCopy.deleted;
+});
+
+testBtn.addEventListener("click", async () => {
+  const { typedToken, token, databaseId } = resolveCredentials();
+  if (!token) {
+    notionOutput.textContent = connectCopy.tokenRequired;
+    return;
+  }
+  if (!isValidToken(token)) {
+    notionOutput.textContent = connectCopy.invalid;
+    return;
+  }
+  persistIfRemembered(token, databaseId, typedToken);
+  setConnectDisabled(true);
+  notionOutput.textContent = connectCopy.testing;
+  try {
+    const payload = databaseId ? { token, database_id: databaseId } : { token };
+    const response = await fetch("/api/connect/notion/test", {
+      method: "POST",
+      headers: { ...authHeaders(), "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    if (response.status === 401) notionOutput.textContent = connectCopy.unauthorized;
+    else if (response.status === 400) notionOutput.textContent = connectCopy.invalid;
+    else if (response.ok) {
+      const data = await response.json();
+      if (data.valid) {
+        notionOutput.textContent = data.database_id
+          ? connectCopy.testValidDb.replace("{db}", data.database_title || data.database_id)
+          : connectCopy.testValid;
+      } else if (data.status === 401) {
+        notionOutput.textContent = connectCopy.testInvalid;
+      } else if (data.status === 403 || data.status === 404) {
+        notionOutput.textContent = connectCopy.testDbDenied;
+      } else {
+        notionOutput.textContent = connectCopy.error;
+      }
+    } else throw new Error();
+  } catch {
+    notionOutput.textContent = connectCopy.error;
+  } finally {
+    setConnectDisabled(false);
+  }
+});
+
+notionForm.addEventListener("submit", async event => {
+  event.preventDefault();
+  const { typedToken, token, databaseId } = resolveCredentials();
+  if (!token || !databaseId || !isValidToken(token)) {
+    notionOutput.textContent = connectCopy.invalid;
+    return;
+  }
+  persistIfRemembered(token, databaseId, typedToken);
+  setConnectDisabled(true);
+  notionOutput.textContent = connectCopy.syncing;
+  try {
+    const response = await fetch(notionForm.action, {
+      method: "POST",
+      headers: { ...authHeaders(), "Content-Type": "application/json" },
+      body: JSON.stringify({ token, database_id: databaseId }),
+    });
+    if (response.status === 401) notionOutput.textContent = connectCopy.unauthorized;
+    else if (response.status === 400) notionOutput.textContent = connectCopy.invalid;
+    else if (response.ok) {
+      const data = await response.json();
+      notionOutput.textContent = connectCopy.synced
+        .replace("{pushed}", String(data.pushed ?? 0))
+        .replace("{skipped}", String(data.skipped?.length ?? 0));
+    } else throw new Error();
+  } catch {
+    notionOutput.textContent = connectCopy.error;
+  } finally {
+    setConnectDisabled(false);
   }
 });
 </script>
