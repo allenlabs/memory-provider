@@ -1,8 +1,14 @@
 name = "ams-memory-provider"
 main = "worker.mjs"
 compatibility_date = "2026-01-01"
+# The worker import graph (store.mjs, metering.mjs, drivers) uses
+# node:crypto; nodejs_compat is not default-on before 2026-08-04.
+compatibility_flags = ["nodejs_compat"]
 
 [[d1_databases]]
 binding = "DB"
 database_name = "ams-memory"
 database_id = "<your-d1-database-id>"
+
+# Admin routes (/api/admin/*) stay disabled until a token is set:
+#   wrangler secret put ADMIN_TOKEN

@@ -5,6 +5,7 @@ import { d1Driver } from "../../src/drivers/d1.mjs";
 import { NotionConnector } from "../../src/connectors/notion.mjs";
 import { allowsPlaintext } from "../../src/connectors/plaintext.mjs";
 import { handleConnectRoutes } from "../../src/connect-routes.mjs";
+import { handleAdmin, handleRedeem, WAITLIST_DDL } from "./invites.mjs";
 import { landing } from "./landing.mjs";
 
 const NO_STORE = { "Cache-Control": "no-store" };
@@ -64,9 +65,7 @@ async function joinWaitlist(req, db) {
   }
 
   try {
-    await db.prepare(`CREATE TABLE IF NOT EXISTS itnory_waitlist (
-      email TEXT PRIMARY KEY, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
-    )`).run();
+    await db.prepare(WAITLIST_DDL).run();
     await db.prepare("INSERT INTO itnory_waitlist (email) VALUES (?) ON CONFLICT(email) DO NOTHING")
       .bind(email).run();
     return Response.json({ ok: true });
@@ -302,6 +301,10 @@ export default {
       return Response.json({ status: "ok" });
     if (req.method === "POST" && pathname === "/api/waitlist")
       return joinWaitlist(req, env.DB);
+    if (pathname.startsWith("/api/admin/"))
+      return handleAdmin(req, env, pathname);
+    if (req.method === "POST" && pathname === "/api/invites/redeem")
+      return handleRedeem(req, env);
 
     const owner = /^Bearer (.+)$/.exec(req.headers.get("authorization") ?? "")?.[1]?.trim();
 

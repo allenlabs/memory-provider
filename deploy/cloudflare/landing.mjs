@@ -64,7 +64,22 @@ const translations = {
     edgeeverDelete: "삭제",
     edgeeverDeleteConfirm: "이 브라우저에 저장된 EdgeEver 토큰을 삭제할까요?",
     edgeeverDeleted: "저장된 연결 정보를 삭제했어요.",
-    edgeeverNoJs: "연결 테스트에는 자바스크립트가 필요해요."
+    edgeeverNoJs: "연결 테스트에는 자바스크립트가 필요해요.",
+    inviteTitle: "초대 코드가 있으신가요?",
+    inviteIntro: "대기 명단에 등록한 이메일과 받은 초대 코드를 입력해 주세요. 확인되면 베타 크레딧 $100이 바로 지급되고 아래에 액세스 토큰이 발급돼요.",
+    inviteEmailLabel: "대기 명단 이메일",
+    inviteCodeLabel: "초대 코드",
+    inviteSubmit: "초대 코드 사용하기",
+    inviteChecking: "초대 코드를 확인하는 중…",
+    inviteSuccess: "가입이 완료됐어요. 베타 크레딧 $100이 지급됐어요. 액세스 토큰을 안전하게 보관해 주세요.",
+    inviteTokenLabel: "Itnory 액세스 토큰 (Bearer)",
+    inviteInvalid: "초대 코드를 확인해 주세요.",
+    inviteExpired: "초대 코드가 만료됐어요. 관리자에게 새 코드를 요청해 주세요.",
+    inviteUsed: "이미 사용된 초대 코드예요.",
+    inviteEmailMismatch: "대기 명단에 등록한 이메일과 일치하지 않아요.",
+    inviteFailure: "요청을 처리하지 못했어요. 잠시 후 다시 시도해 주세요.",
+    inviteSuccessExisting: "이미 가입된 계정이에요. 액세스 토큰을 다시 발급해 드려요. 안전하게 보관해 주세요.",
+    inviteNoJs: "자바스크립트가 꺼져 있으면 결과가 원시 JSON으로 표시돼요."
   },
   en: {
     title: "Itnory — Private memory for AI agents",
@@ -131,7 +146,22 @@ const translations = {
     edgeeverDelete: "Remove",
     edgeeverDeleteConfirm: "Remove the EdgeEver token saved in this browser?",
     edgeeverDeleted: "Saved connection removed.",
-    edgeeverNoJs: "The connection test requires JavaScript."
+    edgeeverNoJs: "The connection test requires JavaScript.",
+    inviteTitle: "Have an invite code?",
+    inviteIntro: "Enter the email you joined the waitlist with and the invite code you received. Once verified, $100 in beta credit is added immediately and your access token appears below.",
+    inviteEmailLabel: "Waitlist email",
+    inviteCodeLabel: "Invite code",
+    inviteSubmit: "Redeem invite code",
+    inviteChecking: "Checking your invite code…",
+    inviteSuccess: "You’re in. $100 in beta credit has been added. Save your access token somewhere safe.",
+    inviteTokenLabel: "Itnory access token (Bearer)",
+    inviteInvalid: "Please check your invite code.",
+    inviteExpired: "This invite code has expired. Ask the admin for a new one.",
+    inviteUsed: "This invite code has already been used.",
+    inviteEmailMismatch: "This email doesn’t match the one on the waitlist.",
+    inviteFailure: "Something went wrong. Please try again.",
+    inviteSuccessExisting: "This account already exists. Here is your access token again — save it somewhere safe.",
+    inviteNoJs: "Without JavaScript, the result is shown as raw JSON."
   }
 };
 
@@ -213,6 +243,11 @@ h1:lang(ko) { font-family:system-ui,sans-serif; line-height:1.2; font-size:clamp
 #edgeever-saved { display:flex; gap:12px; align-items:center; justify-content:center; flex-wrap:wrap; margin-top:14px }
 #edgeever-saved[hidden] { display:none }
 #edgeever-masked { font-family:ui-monospace,monospace }
+.invite { margin:0 0 36px; padding:28px; background:white; border:1px solid #dbe2d9; border-radius:18px }
+.invite form { max-width:640px; margin:16px 0 0 }
+#invite-token-box { margin-top:14px; font-size:15px }
+#invite-token-box[hidden] { display:none }
+#invite-token { display:block; font-family:ui-monospace,SFMono-Regular,Menlo,monospace; word-break:break-all; margin-top:6px; background:#f7f8f2; padding:10px 12px; border:1px solid #dbe2d9; border-radius:8px }
 </style>
 </head>
 <body>
@@ -229,6 +264,21 @@ h1:lang(ko) { font-family:system-ui,sans-serif; line-height:1.2; font-size:clamp
   <button>${copy.join}</button>
 </form>
 <output id="waitlist-output" aria-live="polite">${copy.note}</output>
+</section>
+<section class="invite" aria-labelledby="invite-title">
+<h2 id="invite-title">${copy.inviteTitle}</h2>
+<p>${copy.inviteIntro}</p>
+<form id="invite-form" action="/api/invites/redeem" method="post">
+  <input type="email" name="email" aria-label="${copy.inviteEmailLabel}" autocomplete="email" placeholder="you@example.com" required maxlength="254">
+  <input type="text" name="code" aria-label="${copy.inviteCodeLabel}" autocomplete="off" spellcheck="false" placeholder="XXXX-XXXX-XXXX-XXXX" required maxlength="64">
+  <button>${copy.inviteSubmit}</button>
+</form>
+<noscript><p>${copy.inviteNoJs}</p></noscript>
+<output id="invite-output" aria-live="polite"></output>
+<div id="invite-token-box" hidden>
+  <strong>${copy.inviteTokenLabel}</strong>
+  <code id="invite-token"></code>
+</div>
 </section>
 <aside aria-label="${copy.plans}">
 <article>
@@ -654,6 +704,69 @@ document.getElementById("edgeever-delete").addEventListener("click", () => {
   form.reset();
   saved.hidden = true;
   message.textContent = text.deleted;
+});
+})();
+</script>
+<script id="invite-script">
+(() => {
+// "<" is escaped so no copy string can break out of the script block.
+const text = ${JSON.stringify({
+  checking: copy.inviteChecking,
+  success: copy.inviteSuccess,
+  successExisting: copy.inviteSuccessExisting,
+  invalid: copy.inviteInvalid,
+  expired: copy.inviteExpired,
+  used: copy.inviteUsed,
+  emailMismatch: copy.inviteEmailMismatch,
+  failure: copy.inviteFailure,
+}).replace(/</g, "\\u003c")};
+// Server error strings are stable API contract; map them to copy.
+const ERROR_TEXT = {
+  "invalid invite code": text.invalid,
+  "Valid email required": text.invalid,
+  "email does not match invite": text.emailMismatch,
+};
+const form = document.getElementById("invite-form");
+const output = document.getElementById("invite-output");
+const tokenBox = document.getElementById("invite-token-box");
+const tokenEl = document.getElementById("invite-token");
+form.addEventListener("submit", async event => {
+  event.preventDefault();
+  const button = form.querySelector("button");
+  button.disabled = true;
+  tokenBox.hidden = true;
+  output.textContent = text.checking;
+  try {
+    const response = await fetch(form.action, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        email: form.elements.email.value,
+        code: form.elements.code.value,
+      }),
+    });
+    const data = await response.json().catch(() => ({}));
+    if (response.ok && data.ok) {
+      output.textContent = data.credit_granted === false
+        ? text.successExisting
+        : text.success;
+      tokenEl.textContent = data.access_token ?? "";
+      tokenBox.hidden = false;
+      form.reset();
+    } else if (response.status === 410) {
+      output.textContent = text.expired;
+    } else if (response.status === 409) {
+      output.textContent = text.used;
+    } else if (response.status === 400) {
+      output.textContent = ERROR_TEXT[data.error] ?? text.invalid;
+    } else {
+      throw new Error();
+    }
+  } catch {
+    output.textContent = text.failure;
+  } finally {
+    button.disabled = false;
+  }
 });
 })();
 </script>
