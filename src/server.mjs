@@ -1,56 +1,89 @@
 import { createServer } from "node:http";
 import { Provider } from "./store.mjs";
+import { authenticateRequest } from "./auth.mjs";
+import {
+  MemoryRateLimiter,
+  clientIpOf,
+  parsePositiveInt,
+  rateLimitHeaders,
+  rateLimitKey,
+  DEFAULT_API_LIMIT_PER_MIN,
+} from "./rate-limit.mjs";
 
-const provider = new Provider();
-// Dev auth stub: bearer token is the owner id. Production replaces this
-// with Allen Labs auth JWT verification; the profile logic is unchanged.
-const ownerOf = req => {
-  const m = /^Bearer (.+)$/.exec(req.headers.authorization ?? "");
-  return m ? m[1] : null;
-};
-const send = (res, code, body) => {
-  res.writeHead(code, { "content-type": "application/json" });
+const send = (res, code, body, extraHeaders = {}) => {
+  res.writeHead(code, { "content-type": "application/json", ...extraHeaders });
   res.end(JSON.stringify(body));
 };
 
-export const server = createServer(async (req, res) => {
-  const owner = ownerOf(req);
-  if (!owner) return send(res, 401, { error: "unauthorized" });
-  // Buffer the whole body before parsing: a request arrives as many
-  // chunks and parsing per chunk breaks any payload split across them.
-  const chunks = [];
-  for await (const chunk of req) chunks.push(chunk);
-  let body = {};
-  if (chunks.length) {
-    try {
-      body = JSON.parse(Buffer.concat(chunks).toString("utf8"));
-    } catch {
-      return send(res, 400, { error: "invalid JSON body" });
+// When env.AUTH_JWKS_URL is set, Bearer JWTs are verified against the Allen
+// Labs JWKS endpoint and the owner id is extracted from `sub`. When unset,
+// the raw Bearer token is accepted as the owner id for local development only.
+export function createAppServer({
+  provider = new Provider(),
+  env = process.env,
+  rateLimiter = new MemoryRateLimiter(),
+  fetch: fetchImpl,
+  now = () => Date.now(),
+} = {}) {
+  return createServer(async (req, res) => {
+    const currentNow = now();
+    const auth = await authenticateRequest(req, env, {
+      ...(fetchImpl ? { fetch: fetchImpl } : {}),
+      now: currentNow,
+    });
+    const ip = clientIpOf(req);
+    const limit = parsePositiveInt(env?.RATE_LIMIT_PER_MIN, DEFAULT_API_LIMIT_PER_MIN);
+    const rl = rateLimiter.check(
+      rateLimitKey("api", ip, auth.ok ? auth.owner : null),
+      { limit, now: currentNow },
+    );
+    const rlHeaders = rateLimitHeaders(rl);
+    if (!rl.allowed) {
+      return send(res, 429, { error: "rate limit exceeded", retry_after: rl.retryAfter }, rlHeaders);
     }
-  }
-  const [_, resource, id] = req.url.split("/");
-  try {
-    if (req.method === "POST" && resource === "import")
-      return send(res, 200, await provider.importAll(owner, body));
-    if (req.method === "POST" && resource === "records")
-      return send(res, 201, await provider.add(owner, body));
-    if (req.method === "GET" && resource === "records" && id)
-      return send(res, 200, await provider.get(owner, id, req.headers["x-grantee"]));
-    if (req.method === "POST" && resource === "search")
-      return send(res, 200, await provider.search(owner, body.query ?? ""));
-    if (req.method === "POST" && resource === "grants")
-      return send(res, 201, await provider.createGrant(owner, body));
-    if (req.method === "DELETE" && resource === "grants")
-      return send(res, 200, await provider.revokeGrant(owner, id));
-    if (req.method === "DELETE" && resource === "records")
-      return send(res, 200, await provider.forget(owner, id));
-    if (req.method === "GET" && resource === "explain")
-      return send(res, 200, await provider.explain(owner, id));
-    if (req.method === "GET" && resource === "export")
-      return send(res, 200, await provider.exportAll(owner));
-    return send(res, 404, { error: "not found" });
-  } catch (e) { return send(res, 400, { error: e.message }); }
-});
+    if (!auth.ok) {
+      return send(res, auth.status, { error: auth.error }, { "cache-control": "no-store", ...rlHeaders });
+    }
+    const owner = auth.owner;
+
+    // Buffer the whole body before parsing: a request arrives as many
+    // chunks and parsing per chunk breaks any payload split across them.
+    const chunks = [];
+    for await (const chunk of req) chunks.push(chunk);
+    let body = {};
+    if (chunks.length) {
+      try {
+        body = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+      } catch {
+        return send(res, 400, { error: "invalid JSON body" }, rlHeaders);
+      }
+    }
+    const [_, resource, id] = req.url.split("/");
+    try {
+      if (req.method === "POST" && resource === "import")
+        return send(res, 200, await provider.importAll(owner, body), rlHeaders);
+      if (req.method === "POST" && resource === "records")
+        return send(res, 201, await provider.add(owner, body), rlHeaders);
+      if (req.method === "GET" && resource === "records" && id)
+        return send(res, 200, await provider.get(owner, id, req.headers["x-grantee"]), rlHeaders);
+      if (req.method === "POST" && resource === "search")
+        return send(res, 200, await provider.search(owner, body.query ?? ""), rlHeaders);
+      if (req.method === "POST" && resource === "grants")
+        return send(res, 201, await provider.createGrant(owner, body), rlHeaders);
+      if (req.method === "DELETE" && resource === "grants")
+        return send(res, 200, await provider.revokeGrant(owner, id), rlHeaders);
+      if (req.method === "DELETE" && resource === "records")
+        return send(res, 200, await provider.forget(owner, id), rlHeaders);
+      if (req.method === "GET" && resource === "explain")
+        return send(res, 200, await provider.explain(owner, id), rlHeaders);
+      if (req.method === "GET" && resource === "export")
+        return send(res, 200, await provider.exportAll(owner), rlHeaders);
+      return send(res, 404, { error: "not found" }, rlHeaders);
+    } catch (e) { return send(res, 400, { error: e.message }, rlHeaders); }
+  });
+}
+
+export const server = createAppServer();
 
 if (import.meta.url === `file://${process.argv[1]}`)
   server.listen(process.env.PORT ?? 8787,

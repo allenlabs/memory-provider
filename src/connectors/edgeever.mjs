@@ -50,6 +50,8 @@
 // active `connector_plaintext` grant authorizes it. Without such a grant, the
 // connector rejects the operation locally before issuing any HTTP request.
 
+import { allowsPlaintext } from "./plaintext.mjs";
+
 export const CONNECTOR_PLAINTEXT_GRANT = "connector_plaintext";
 const DEFAULT_GRANTEE = "edgeever";
 const AMS_VERSION = "0.1";
@@ -88,41 +90,7 @@ export function hasActiveConnectorPlaintextGrant(
   { grantee = DEFAULT_GRANTEE, now = Date.now() } = {},
 ) {
   if (!Array.isArray(grants) || grants.length === 0) return false;
-  const recordId = record?.id ?? null;
-  const recordOwner = record?.owner ?? null;
-
-  return grants.some((grant) => {
-    if (!grant || typeof grant !== "object") return false;
-    if (grant.kind !== CONNECTOR_PLAINTEXT_GRANT) return false;
-    if (grant.revoked === true) return false;
-    if (grant.active === false) return false;
-
-    if (grant.expires_at !== null && grant.expires_at !== undefined) {
-      const expiresAtMs = Date.parse(grant.expires_at);
-      if (Number.isNaN(expiresAtMs) || expiresAtMs <= now) return false;
-    }
-
-    if (grant.owner && recordOwner && grant.owner !== recordOwner) {
-      return false;
-    }
-
-    if (
-      grant.grantee &&
-      grant.grantee !== "*" &&
-      grant.grantee !== "all" &&
-      grant.grantee !== grantee
-    ) {
-      return false;
-    }
-
-    if (grant.scope === undefined || grant.scope === null || grant.scope === "all") {
-      return true;
-    }
-    if (Array.isArray(grant.scope)) {
-      return recordId !== null && grant.scope.includes(recordId);
-    }
-    return false;
-  });
+  return grants.some((grant) => allowsPlaintext(grant, record, grantee, { now }));
 }
 
 function validateRecordForWrite(record) {

@@ -5,12 +5,45 @@ import { d1Driver } from "../../src/drivers/d1.mjs";
 import { NotionConnector } from "../../src/connectors/notion.mjs";
 import { allowsPlaintext } from "../../src/connectors/plaintext.mjs";
 import { handleConnectRoutes } from "../../src/connect-routes.mjs";
+import { authenticateRequest } from "../../src/auth.mjs";
+import {
+  checkRateLimit,
+  clientIpOf,
+  isConnectTestPath,
+  parsePositiveInt,
+  rateLimitHeaders,
+  rateLimitKey,
+  rateLimitResponse,
+  DEFAULT_API_LIMIT_PER_MIN,
+  DEFAULT_CONNECT_TEST_LIMIT_PER_MIN,
+} from "../../src/rate-limit.mjs";
 import { landing } from "./landing.mjs";
 
 const NO_STORE = { "Cache-Control": "no-store" };
 
 function jsonResponse(data, status = 200, headers = undefined) {
   return Response.json(data, headers ? { status, headers } : { status });
+}
+
+function withRateLimitHeaders(response, rl) {
+  if (!rl) return response;
+  const rlHeaders = rateLimitHeaders(rl);
+  try {
+    for (const [k, v] of Object.entries(rlHeaders)) {
+      response.headers.set(k, v);
+    }
+    return response;
+  } catch {
+    const headers = new Headers(response.headers);
+    for (const [k, v] of Object.entries(rlHeaders)) {
+      headers.set(k, v);
+    }
+    return new Response(response.body, {
+      status: response.status,
+      statusText: response.statusText,
+      headers,
+    });
+  }
 }
 
 function isValidSecretString(value, maxLen) {
@@ -293,60 +326,108 @@ function getProvider(db) {
 }
 
 export default {
-  async fetch(req, env) {
+  async fetch(req, env = {}) {
     const url = new URL(req.url);
     const { pathname } = url;
     if (req.method === "GET" && pathname === "/")
       return landing(url.searchParams.get("lang"), req.headers.get("Accept-Language"));
     if (req.method === "GET" && pathname === "/health")
       return Response.json({ status: "ok" });
-    if (req.method === "POST" && pathname === "/api/waitlist")
-      return joinWaitlist(req, env.DB);
 
-    const owner = /^Bearer (.+)$/.exec(req.headers.get("authorization") ?? "")?.[1]?.trim();
+    const ip = clientIpOf(req);
+    const now = typeof env?.now === "function" ? env.now() : Date.now();
+    const apiLimit = parsePositiveInt(env?.RATE_LIMIT_PER_MIN, DEFAULT_API_LIMIT_PER_MIN);
+    const connectTestLimit = parsePositiveInt(
+      env?.RATE_LIMIT_CONNECT_TEST_PER_MIN,
+      DEFAULT_CONNECT_TEST_LIMIT_PER_MIN,
+    );
+    const limitOpts = (key, limit) => ({
+      db: env?.DB ?? null,
+      ...(env?.rateLimiter ? { fallback: env.rateLimiter } : {}),
+      key,
+      limit,
+      now,
+    });
 
-    // EdgeEver live connection: credentials arrive per request and are
+    if (req.method === "POST" && pathname === "/api/waitlist") {
+      const rl = await checkRateLimit(limitOpts(rateLimitKey("api", ip, null), apiLimit));
+      if (!rl.allowed) return rateLimitResponse(rl);
+      return withRateLimitHeaders(await joinWaitlist(req, env?.DB), rl);
+    }
+
+    // Public EdgeEver test relay: always rate-limited strictly by IP so
+    // rotating arbitrary Authorization headers cannot bypass the relay cap.
+    if (req.method === "POST" && pathname === "/api/connect/edgeever/test") {
+      const rl = await checkRateLimit(
+        limitOpts(rateLimitKey("connect_test:edgeever", ip, null), connectTestLimit),
+      );
+      if (!rl.allowed) return rateLimitResponse(rl);
+      const res = await handleConnectRoutes(req, env, {
+        owner: null,
+        makeDriver: () => d1Driver(env.DB),
+        ...(typeof env?.fetch === "function" ? { fetch: env.fetch } : {}),
+      });
+      return withRateLimitHeaders(res, rl);
+    }
+
+    const auth = await authenticateRequest(req, env, { now });
+    const isConnectTest = req.method === "POST" && isConnectTestPath(pathname);
+    const rl = await checkRateLimit(limitOpts(
+      rateLimitKey(isConnectTest ? `connect_test:${pathname}` : "api", ip, auth.ok ? auth.owner : null),
+      isConnectTest ? connectTestLimit : apiLimit,
+    ));
+    if (!rl.allowed) return rateLimitResponse(rl);
+
+    if (!auth.ok) {
+      return withRateLimitHeaders(jsonResponse({ error: auth.error }, auth.status, NO_STORE), rl);
+    }
+    const owner = auth.owner;
+
+    // EdgeEver live sync: credentials arrive per request and are
     // never stored (see src/connect-routes.mjs).
     const connect = await handleConnectRoutes(req, env, {
-      owner: owner || null,
+      owner,
       makeDriver: () => d1Driver(env.DB),
       ...(typeof env?.fetch === "function" ? { fetch: env.fetch } : {}),
     });
-    if (connect) return connect;
-    if (!owner) return Response.json({ error: "unauthorized" }, { status: 401 });
+    if (connect) return withRateLimitHeaders(connect, rl);
 
     if (req.method === "POST" && pathname === "/api/connect/notion/test")
-      return testNotionToken(req, env);
+      return withRateLimitHeaders(await testNotionToken(req, env), rl);
     if (req.method === "POST" && pathname === "/api/sync/notion") {
-      if (!env?.DB) return Response.json({ error: "Storage unavailable" }, { status: 503 });
+      if (!env?.DB) {
+        return withRateLimitHeaders(Response.json({ error: "Storage unavailable" }, { status: 503 }), rl);
+      }
       const provider = await getProvider(env.DB);
-      return syncNotion(req, env, owner, provider);
+      return withRateLimitHeaders(await syncNotion(req, env, owner, provider), rl);
     }
 
-    if (!env?.DB) return Response.json({ error: "Storage unavailable" }, { status: 503 });
+    if (!env?.DB) {
+      return withRateLimitHeaders(Response.json({ error: "Storage unavailable" }, { status: 503 }), rl);
+    }
     const provider = await getProvider(env.DB);
     const [_, resource, id] = pathname.split("/");
     const body = req.method === "POST" ? await req.json().catch(() => ({})) : {};
     try {
       if (req.method === "POST" && resource === "import")
-        return Response.json(await provider.importAll(owner, body));
+        return withRateLimitHeaders(Response.json(await provider.importAll(owner, body)), rl);
       if (req.method === "POST" && resource === "records")
-        return Response.json(await provider.add(owner, body), { status: 201 });
+        return withRateLimitHeaders(Response.json(await provider.add(owner, body), { status: 201 }), rl);
       if (req.method === "GET" && resource === "records" && id)
-        return Response.json(await provider.get(owner, id, req.headers.get("x-grantee")));
+        return withRateLimitHeaders(Response.json(await provider.get(owner, id, req.headers.get("x-grantee"))), rl);
       if (req.method === "POST" && resource === "search")
-        return Response.json(await provider.search(owner, body.query ?? ""));
+        return withRateLimitHeaders(Response.json(await provider.search(owner, body.query ?? "")), rl);
       if (req.method === "POST" && resource === "grants")
-        return Response.json(await provider.createGrant(owner, body), { status: 201 });
+        return withRateLimitHeaders(Response.json(await provider.createGrant(owner, body), { status: 201 }), rl);
       if (req.method === "DELETE" && resource === "grants")
-        return Response.json(await provider.revokeGrant(owner, id));
+        return withRateLimitHeaders(Response.json(await provider.revokeGrant(owner, id)), rl);
       if (req.method === "DELETE" && resource === "records")
-        return Response.json(await provider.forget(owner, id));
+        return withRateLimitHeaders(Response.json(await provider.forget(owner, id)), rl);
       if (req.method === "GET" && resource === "export")
-        return Response.json(await provider.exportAll(owner));
-      return Response.json({ error: "not found" }, { status: 404 });
+        return withRateLimitHeaders(Response.json(await provider.exportAll(owner)), rl);
+      return withRateLimitHeaders(Response.json({ error: "not found" }, { status: 404 }), rl);
     } catch (e) {
-      return Response.json({ error: e.message }, { status: 400 });
+      return withRateLimitHeaders(Response.json({ error: e.message }, { status: 400 }), rl);
     }
   },
 };

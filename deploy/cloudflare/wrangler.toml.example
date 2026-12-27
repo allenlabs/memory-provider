@@ -2,6 +2,17 @@ name = "ams-memory-provider"
 main = "worker.mjs"
 compatibility_date = "2026-01-01"
 
+[vars]
+# Required in production: Allen Labs Auth JWKS endpoint for Bearer JWT verification.
+# Leave unset only for local development (enables dev bearer owner-id fallback).
+AUTH_JWKS_URL = "https://auth.allenlabs.example/.well-known/jwks.json"
+# Optional strict JWT claim checks:
+# AUTH_ISSUER = "https://auth.allenlabs.example"
+# AUTH_AUDIENCE = "ams-memory-provider"
+# Per-minute rate limits (defaults shown):
+RATE_LIMIT_PER_MIN = "60"
+RATE_LIMIT_CONNECT_TEST_PER_MIN = "30"
+
 [[d1_databases]]
 binding = "DB"
 database_name = "ams-memory"

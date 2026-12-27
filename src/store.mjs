@@ -5,6 +5,10 @@
 // - assist: plaintext allowed only under an active Assist grant
 import { randomUUID } from "node:crypto";
 import { MemoryDriver } from "./drivers/memory.mjs";
+import {
+  isValidConnectorGrantee,
+  validateConnectorPlaintextGrant,
+} from "./connectors/plaintext.mjs";
 
 export class Provider {
   // Hard limits per user, tunable per deployment. maxRecordBytes measures
@@ -41,11 +45,31 @@ export class Provider {
       (g.scope === "all" || g.scope.includes(recordId)));
   }
 
-  async createGrant(owner, { kind, grantee, scope = "all", expires_at = null }) {
+  async createGrant(owner, input = {}) {
+    const { kind, grantee, scope, expires_at = null } = input ?? {};
     if (!["share", "assist", "training", "connector_plaintext"].includes(kind))
       throw new Error("kind must be share, assist, training, or connector_plaintext");
-    const grant = { id: randomUUID(), owner, kind, grantee, scope,
-      expires_at, revoked: false, created_at: new Date().toISOString() };
+    let finalGrantee = grantee;
+    let finalScope = scope === undefined ? "all" : scope;
+    let finalExpiresAt = expires_at;
+    if (kind === "connector_plaintext") {
+      const validated = validateConnectorPlaintextGrant({ grantee, scope, expires_at });
+      finalGrantee = validated.grantee;
+      finalScope = validated.scope;
+      finalExpiresAt = validated.expires_at;
+    } else {
+      if (!(finalScope === "all" || (Array.isArray(finalScope) &&
+          finalScope.every(id => typeof id === "string" && id.trim().length > 0)))) {
+        throw new Error('grant scope must be "all" or an array of record IDs');
+      }
+      if (finalExpiresAt !== null &&
+          (typeof finalExpiresAt !== "string" || !Number.isFinite(Date.parse(finalExpiresAt)))) {
+        throw new Error("grant expires_at must be a valid ISO timestamp or null");
+      }
+    }
+    const grant = { id: randomUUID(), owner, kind, grantee: finalGrantee,
+      scope: finalScope, expires_at: finalExpiresAt, revoked: false,
+      created_at: new Date().toISOString() };
     await this.db.putGrant(grant);
     return grant;
   }
@@ -212,9 +236,15 @@ export class Provider {
         skip("invalid_grant"); continue;
       }
       if (revoked.has(id)) { skip("revoked"); continue; }
+      const validConnectorGrant = g.kind !== "connector_plaintext" || (
+        isValidConnectorGrantee(g.grantee) &&
+        (g.scope === "all" || (Array.isArray(g.scope) && g.scope.length > 0 &&
+          g.scope.every(rid => typeof rid === "string" && rid.trim().length > 0)))
+      );
       if (!["assist", "training", "share", "connector_plaintext"].includes(g.kind) ||
           !(g.scope === "all" || Array.isArray(g.scope)) ||
-          (g.expires_at !== null && typeof g.expires_at !== "string")) {
+          (g.expires_at !== null && typeof g.expires_at !== "string") ||
+          !validConnectorGrant) {
         skip("invalid_grant"); continue;
       }
       if (await this.db.insertGrant({ ...g, active: false, revoked: false })) {

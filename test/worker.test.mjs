@@ -842,7 +842,7 @@ test("edgeever connect test route maps upstream outcomes without leaking secrets
   }
 });
 
-test("edgeever connect test route stores nothing on the server", async t => {
+test("edgeever connect test route stores no credentials on the server", async t => {
   const db = new DatabaseSync(":memory:");
   t.after(() => db.close());
   mockFetch(t, () => Response.json({ notes: [] }));
@@ -853,8 +853,13 @@ test("edgeever connect test route stores nothing on the server", async t => {
   ]) {
     await eeRequest("/api/connect/edgeever/test", body, { DB });
   }
-  const tables = db.prepare("SELECT name FROM sqlite_master WHERE type='table'").all();
-  assert.deepEqual(tables, []);
+  const tables = db.prepare("SELECT name FROM sqlite_master WHERE type='table'").all()
+    .map(r => r.name);
+  assert.deepEqual(tables, ["ams_rate_limits"]);
+  const dump = allDatabaseStrings(db);
+  assert.ok(!dump.includes(EE_TOKEN));
+  assert.ok(!dump.includes("wrong-token"));
+  assert.ok(!dump.includes(EE_BASE));
 });
 
 test("edgeever sync requires owner auth and valid input", async t => {
@@ -944,7 +949,11 @@ test("edgeever sync pushes plaintext with a grant and logs an exposure", async t
     profile: "assist", content: "plaintext memory", provenance: { source: "test" },
   });
   // Created through the real API path, not by writing the driver directly.
-  await provider.createGrant("alice", { kind: "connector_plaintext", grantee: "edgeever" });
+  await provider.createGrant("alice", {
+    kind: "connector_plaintext",
+    grantee: "edgeever",
+    scope: [rec.id],
+  });
   mockFetch(t, () => Response.json({ id: "note-p1" }, { status: 201 }));
   const res = await eeRequest("/api/sync/edgeever",
     { base_url: EE_BASE, token: EE_TOKEN }, { owner: "alice", DB });

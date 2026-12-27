@@ -59,11 +59,60 @@ Issue a new grant to authorize access. Existing IDs are never overwritten.
 A fresh provider cannot infer deletions or revocations made after a backup
 was taken. Use the latest export when migrating.
 
+## Authentication and security controls
+
+### Production JWT verification (Allen Labs Auth)
+
+Set `AUTH_JWKS_URL` (Worker env var or `process.env.AUTH_JWKS_URL` in
+`src/server.mjs`) to your Allen Labs JWKS endpoint. When configured:
+
+- Every authenticated request must present a signed Bearer JWT verified
+  via WebCrypto against the JWKS keys (`RS256/384/512`, `PS256/384/512`,
+  `ES256/384/512`, `EdDSA`). Symmetric algorithms and `alg: "none"` are
+  rejected.
+- The owner ID is extracted from the verified `sub` claim.
+- `exp` is required; `nbf`, `AUTH_ISSUER` (`iss`), and `AUTH_AUDIENCE`
+  (`aud`) are enforced when present/configured.
+- Failures fail closed (`401` on invalid/expired tokens, `503` if the
+  JWKS endpoint is unreachable).
+
+> **Local development only (dev bearer fallback):** When `AUTH_JWKS_URL`
+> is **not** set, the provider keeps the legacy dev bearer mode where
+> `Authorization: Bearer <owner-id>` treats the raw token as the owner
+> ID. This mode is strictly for local development and tests — always set
+> `AUTH_JWKS_URL` in production deployments.
+
+### Rate limiting
+
+Per-minute fixed-window rate limits are enforced by **IP + owner** (or
+IP-only on public routes), using a D1 counter table (`ams_rate_limits`)
+when `env.DB` is bound and an in-memory fallback otherwise:
+
+- `RATE_LIMIT_PER_MIN` (default `60`): general API endpoints.
+- `RATE_LIMIT_CONNECT_TEST_PER_MIN` (default `30`): stricter protection
+  for `/api/connect/*/test` relay routes (public `/api/connect/edgeever/test`
+  is always keyed strictly by IP so arbitrary `Authorization` headers
+  cannot bypass the relay limit).
+
+Exceeded requests receive `429 Too Many Requests` with `Retry-After` and
+`X-RateLimit-*` headers.
+
+### `connector_plaintext` grant scoping
+
+Issuing a `connector_plaintext` grant requires:
+
+- A specific, non-wildcard `grantee` (e.g., `"notion"`, `"edgeever"`,
+  `"obsidian"` — missing values, `"*"`, and `"all"` are rejected).
+- An explicit `scope`: either a non-empty array of specific record IDs,
+  or `"all"` paired with a future `expires_at` ISO timestamp so broad
+  plaintext grants are always time-bounded.
+
 ## Self-deploy on Cloudflare
 
 `deploy/cloudflare/` contains a Worker entry backed by D1. Create a D1
 database, copy `wrangler.toml.example` to `wrangler.toml` with your
-database id, and `wrangler deploy`. The schema is created on first use.
+database id and `AUTH_JWKS_URL`, and `wrangler deploy`. The schema is
+created on first use.
 
 ## License
 
