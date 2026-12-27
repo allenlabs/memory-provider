@@ -40,7 +40,8 @@ driver contract (`src/drivers/interface.mjs`) is the only seam:
 - `postgres` — any pg Pool/Client-shaped object
 
 The schema is identical everywhere (`ams_records`, `ams_grants`,
-`ams_exposures`: indexed envelope columns plus a JSON `data` column).
+`ams_exposures`, `ams_usage`, `ams_ledger`: indexed envelope columns
+plus a JSON `data` column).
 Moving a deployment from D1 to PostgreSQL means changing the driver
 and copying rows; provider, HTTP API, and MCP adapter do not change.
 The same contract test suite runs against all four drivers.

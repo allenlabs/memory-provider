@@ -13,11 +13,16 @@
 //   listGrants(owner)               -> grant[]
 //   addExposure(event)
 //   listExposures(recordId)         -> event[]
+//   addUsage(event)                 append a metering usage event
+//   listUsage(owner)                -> event[]
+//   addLedgerEntry(entry)           append a credit ledger entry
+//   insertLedgerEntry(entry)        insert only if absent, return boolean
+//   listLedger(owner)               -> entry[]
 //
-// Records and grants are stored as JSON in a `data` column plus indexed
-// envelope columns. The schema is identical on SQLite/D1 and PostgreSQL,
-// so a deployment can move D1 -> PostgreSQL by changing the driver and
-// copying rows.
+// Records, grants, usage events, and ledger entries are stored as JSON
+// in a `data` column plus indexed envelope columns. The schema is
+// identical on SQLite/D1 and PostgreSQL, so a deployment can move
+// D1 -> PostgreSQL by changing the driver and copying rows.
 export const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS ams_records (
      id TEXT PRIMARY KEY, owner TEXT NOT NULL, profile TEXT NOT NULL,
@@ -32,4 +37,12 @@ export const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS ams_exposures (
      id TEXT PRIMARY KEY, record_id TEXT, owner TEXT,
      created_at TEXT NOT NULL, data TEXT NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS ams_usage (
+     id TEXT PRIMARY KEY, owner TEXT NOT NULL, kind TEXT NOT NULL,
+     created_at TEXT NOT NULL, data TEXT NOT NULL)`,
+  `CREATE INDEX IF NOT EXISTS ams_usage_owner ON ams_usage(owner)`,
+  `CREATE TABLE IF NOT EXISTS ams_ledger (
+     id TEXT PRIMARY KEY, owner TEXT NOT NULL, kind TEXT NOT NULL,
+     created_at TEXT NOT NULL, data TEXT NOT NULL)`,
+  `CREATE INDEX IF NOT EXISTS ams_ledger_owner ON ams_ledger(owner)`,
 ];

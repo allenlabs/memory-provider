@@ -68,4 +68,37 @@ export class SqlDriver {
       [recordId]);
     return rows.map(r => JSON.parse(r.data));
   }
+  async addUsage(e) {
+    await this.run(
+      `INSERT INTO ams_usage (id,owner,kind,created_at,data)
+       VALUES (${this.#ph(5)})`,
+      [e.id ?? randomUUID(), e.owner, e.kind,
+       e.at ?? e.created_at ?? new Date().toISOString(), JSON.stringify(e)]);
+  }
+  async listUsage(owner) {
+    const rows = await this.all(
+      `SELECT data FROM ams_usage WHERE owner=${this.placeholder(1)}`, [owner]);
+    return rows.map(r => JSON.parse(r.data));
+  }
+  async addLedgerEntry(e) {
+    await this.run(
+      `INSERT INTO ams_ledger (id,owner,kind,created_at,data)
+       VALUES (${this.#ph(5)})`,
+      [e.id ?? randomUUID(), e.owner, e.kind,
+       e.at ?? e.created_at ?? new Date().toISOString(), JSON.stringify(e)]);
+  }
+  async insertLedgerEntry(e) {
+    const rows = await this.all(
+      `INSERT INTO ams_ledger (id,owner,kind,created_at,data)
+       VALUES (${this.#ph(5)})
+       ON CONFLICT(id) DO NOTHING RETURNING id`,
+      [e.id ?? randomUUID(), e.owner, e.kind,
+       e.at ?? e.created_at ?? new Date().toISOString(), JSON.stringify(e)]);
+    return rows.length > 0;
+  }
+  async listLedger(owner) {
+    const rows = await this.all(
+      `SELECT data FROM ams_ledger WHERE owner=${this.placeholder(1)}`, [owner]);
+    return rows.map(r => JSON.parse(r.data));
+  }
 }
