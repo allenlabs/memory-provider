@@ -12,6 +12,18 @@ Spec: https://github.com/allenlabs/agentic-memory-standard
 
 Status: early implementation. Not yet deployed for public sign-up.
 
+## Itnory Beta
+
+**Itnory** is the upcoming hosted free beta service built on this
+provider, offering AMS-Sealed ciphertext-only storage, waitlist
+onboarding, and full data export and deletion.
+
+Draft legal documents for the free beta (not legal advice; subject to
+counsel review before public launch):
+
+- [Privacy Policy (Draft)](docs/privacy.md)
+- [Terms of Service (Draft)](docs/terms.md)
+
 ## Platform-agnostic architecture
 
 Every component above the storage driver is platform-agnostic. The
