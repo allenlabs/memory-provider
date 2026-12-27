@@ -1,21 +1,13 @@
+import { allowsPlaintext } from "./plaintext.mjs";
+
 const text = content => ({ type: "text", text: { content } });
 const select = name => ({ select: name == null ? null : { name } });
-
-function allowsPlaintext(grant, record) {
-  return grant?.kind === "connector_plaintext" &&
-    !grant.revoked && grant.active !== false &&
-    (grant.owner == null || grant.owner === record.owner) &&
-    (grant.grantee == null || grant.grantee === "notion") &&
-    (grant.expires_at == null || Date.parse(grant.expires_at) > Date.now()) &&
-    (grant.scope == null || grant.scope === "all" ||
-      (Array.isArray(grant.scope) && grant.scope.includes(record.id)));
-}
 
 // Encode only the body fields. Never forward unrelated metadata or grants.
 function bodyBlocks(record, grant) {
   const { payload, content, ciphertext } = record;
   const plaintext = payload != null || content != null;
-  if (plaintext && !allowsPlaintext(grant, record))
+  if (plaintext && !allowsPlaintext(grant, record, "notion"))
     throw new Error("active connector_plaintext grant required");
   if (plaintext && ["sealed", "share"].includes(record.profile))
     throw new Error(`${record.profile} rejects plaintext`);

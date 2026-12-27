@@ -8,6 +8,10 @@ const scalar = /^[\p{L}\p{N}_-]+$/u;
 
 // Only interpret flat AMS properties. Keep unrelated YAML verbatim on ID changes.
 export function parseMarkdown(text) {
+  return parseNote(text)?.record ?? null;
+}
+
+export function parseNote(text) {
   const match = /^\uFEFF?---[ \t]*\r?\n([\s\S]*?)^---[ \t]*(?:\r?\n|$)/m.exec(text);
   if (!match || match.index !== 0) return null;
   const props = {};
@@ -30,7 +34,7 @@ export function parseMarkdown(text) {
     if (!block || block[1] !== profile) throw Error(`Expected ${profile} ciphertext block`);
     record.ciphertext = block[2];
   }
-  return record;
+  return { record, frontmatter: match[1] };
 }
 
 export async function readVault(vault) {
@@ -56,18 +60,26 @@ function checkId(id) {
   if (typeof id !== 'string' || !scalar.test(id)) throw Error('Invalid record ID');
 }
 
-export async function writeRecord(vault, record) {
+export function formatMarkdown(record, metadata = null) {
   const { id, profile, sensitivity = record.provenance?.sensitivity ?? 'internal' } = record;
   checkId(id);
-  if (!scalar.test(sensitivity) || !['assist', 'sealed', 'share'].includes(profile))
+  if (typeof sensitivity !== 'string' || !scalar.test(sensitivity) || !['assist', 'sealed', 'share'].includes(profile))
     throw Error('Invalid record metadata');
   const body = profile === 'assist' ? record.content :
     '```ams-' + profile + '\n' + record.ciphertext + '\n```\n';
   if (typeof body !== 'string' || (profile !== 'assist' && !record.ciphertext))
     throw Error('Missing payload');
-  const text = `---\nams_id: ${id}\nprofile: ${profile}\nsensitivity: ${sensitivity}\n---\n${body}`;
+  const prefix = metadata ? 'ams_' : '';
+  const extra = Object.entries(metadata ?? {}).map(([key, value]) =>
+    `ams_${key}: ${JSON.stringify(value)}\n`).join('');
+  const text = `---\nams_id: ${id}\n${prefix}profile: ${profile}\n${prefix}sensitivity: ${sensitivity}\n${extra}---\n${body}`;
   parseMarkdown(text);
-  const path = join(vault, `${id}.md`);
+  return text;
+}
+
+export async function writeRecord(vault, record) {
+  const text = formatMarkdown(record);
+  const path = join(vault, `${record.id}.md`);
   await writeFile(path, text, { flag: 'wx', mode: 0o600 });
   return path;
 }
