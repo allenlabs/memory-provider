@@ -21,21 +21,21 @@ export const server = createServer(async (req, res) => {
   const [_, resource, id] = req.url.split("/");
   try {
     if (req.method === "POST" && resource === "records")
-      return send(res, 201, provider.add(owner, body));
+      return send(res, 201, await provider.add(owner, body));
     if (req.method === "GET" && resource === "records" && id)
-      return send(res, 200, provider.get(owner, id, req.headers["x-grantee"]));
+      return send(res, 200, await provider.get(owner, id, req.headers["x-grantee"]));
     if (req.method === "POST" && resource === "search")
-      return send(res, 200, provider.search(owner, body.query ?? ""));
+      return send(res, 200, await provider.search(owner, body.query ?? ""));
     if (req.method === "POST" && resource === "grants")
-      return send(res, 201, provider.createGrant(owner, body));
+      return send(res, 201, await provider.createGrant(owner, body));
     if (req.method === "DELETE" && resource === "grants")
-      return send(res, 200, provider.revokeGrant(owner, id));
+      return send(res, 200, await provider.revokeGrant(owner, id));
     if (req.method === "DELETE" && resource === "records")
-      return send(res, 200, provider.forget(owner, id));
+      return send(res, 200, await provider.forget(owner, id));
     if (req.method === "GET" && resource === "explain")
-      return send(res, 200, provider.explain(owner, id));
+      return send(res, 200, await provider.explain(owner, id));
     if (req.method === "GET" && resource === "export")
-      return send(res, 200, provider.exportAll(owner));
+      return send(res, 200, await provider.exportAll(owner));
     return send(res, 404, { error: "not found" });
   } catch (e) { return send(res, 400, { error: e.message }); }
 });

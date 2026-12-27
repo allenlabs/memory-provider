@@ -11,3 +11,19 @@ One implementation serving all three AMS profiles:
 Spec: https://github.com/allenlabs/agentic-memory-standard
 
 Status: early implementation. Not yet deployed for public sign-up.
+
+## Platform-agnostic architecture
+
+Every component above the storage driver is platform-agnostic. The
+driver contract (`src/drivers/interface.mjs`) is the only seam:
+
+- `memory` — in-process, for tests and local agents
+- `sqlite` — node:sqlite, same dialect family as D1
+- `d1` — Cloudflare D1 Worker binding
+- `postgres` — any pg Pool/Client-shaped object
+
+The schema is identical everywhere (`ams_records`, `ams_grants`,
+`ams_exposures`: indexed envelope columns plus a JSON `data` column).
+Moving a deployment from D1 to PostgreSQL means changing the driver
+and copying rows; provider, HTTP API, and MCP adapter do not change.
+The same contract test suite runs against all four drivers.
