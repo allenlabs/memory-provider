@@ -17,6 +17,7 @@ import {
   DEFAULT_API_LIMIT_PER_MIN,
   DEFAULT_CONNECT_TEST_LIMIT_PER_MIN,
 } from "../../src/rate-limit.mjs";
+import { handleAdmin, handleRedeem, WAITLIST_DDL } from "./invites.mjs";
 import { landing } from "./landing.mjs";
 
 const NO_STORE = { "Cache-Control": "no-store" };
@@ -97,9 +98,7 @@ async function joinWaitlist(req, db) {
   }
 
   try {
-    await db.prepare(`CREATE TABLE IF NOT EXISTS itnory_waitlist (
-      email TEXT PRIMARY KEY, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
-    )`).run();
+    await db.prepare(WAITLIST_DDL).run();
     await db.prepare("INSERT INTO itnory_waitlist (email) VALUES (?) ON CONFLICT(email) DO NOTHING")
       .bind(email).run();
     return Response.json({ ok: true });
@@ -353,6 +352,18 @@ export default {
       const rl = await checkRateLimit(limitOpts(rateLimitKey("api", ip, null), apiLimit));
       if (!rl.allowed) return rateLimitResponse(rl);
       return withRateLimitHeaders(await joinWaitlist(req, env?.DB), rl);
+    }
+
+    if (pathname.startsWith("/api/admin/")) {
+      const rl = await checkRateLimit(limitOpts(rateLimitKey("api", ip, null), apiLimit));
+      if (!rl.allowed) return rateLimitResponse(rl);
+      return withRateLimitHeaders(await handleAdmin(req, env, pathname), rl);
+    }
+
+    if (req.method === "POST" && pathname === "/api/invites/redeem") {
+      const rl = await checkRateLimit(limitOpts(rateLimitKey("api", ip, null), apiLimit));
+      if (!rl.allowed) return rateLimitResponse(rl);
+      return withRateLimitHeaders(await handleRedeem(req, env), rl);
     }
 
     // Public EdgeEver test relay: always rate-limited strictly by IP so
