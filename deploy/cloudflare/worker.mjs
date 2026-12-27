@@ -4,6 +4,7 @@ import { Provider } from "../../src/store.mjs";
 import { d1Driver } from "../../src/drivers/d1.mjs";
 import { NotionConnector } from "../../src/connectors/notion.mjs";
 import { allowsPlaintext } from "../../src/connectors/plaintext.mjs";
+import { handleConnectRoutes } from "../../src/connect-routes.mjs";
 import { landing } from "./landing.mjs";
 
 const NO_STORE = { "Cache-Control": "no-store" };
@@ -303,6 +304,15 @@ export default {
       return joinWaitlist(req, env.DB);
 
     const owner = /^Bearer (.+)$/.exec(req.headers.get("authorization") ?? "")?.[1]?.trim();
+
+    // EdgeEver live connection: credentials arrive per request and are
+    // never stored (see src/connect-routes.mjs).
+    const connect = await handleConnectRoutes(req, env, {
+      owner: owner || null,
+      makeDriver: () => d1Driver(env.DB),
+      ...(typeof env?.fetch === "function" ? { fetch: env.fetch } : {}),
+    });
+    if (connect) return connect;
     if (!owner) return Response.json({ error: "unauthorized" }, { status: 401 });
 
     if (req.method === "POST" && pathname === "/api/connect/notion/test")
