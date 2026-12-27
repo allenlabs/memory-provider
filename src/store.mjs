@@ -36,7 +36,7 @@ export class Provider {
   async #activeGrant(owner, kind, recordId) {
     const now = Date.now();
     return (await this.db.listGrants(owner)).find(g =>
-      g.kind === kind && !g.revoked &&
+      g.kind === kind && !g.revoked && g.active !== false &&
       (!g.expires_at || Date.parse(g.expires_at) > now) &&
       (g.scope === "all" || g.scope.includes(recordId)));
   }
@@ -137,8 +137,9 @@ export class Provider {
   }
 
   async explain(owner, id) {
-    const chain = []; let cur = await this.db.getRecord(id);
-    while (cur && cur.owner === owner) {
+    const chain = [], seen = new Set(); let cur = await this.db.getRecord(id);
+    while (cur && cur.owner === owner && !seen.has(cur.id)) {
+      seen.add(cur.id);
       chain.push({ id: cur.id, profile: cur.profile, status: cur.status,
         provenance: cur.provenance, derived_from: cur.derived_from });
       cur = cur.supersedes ? await this.db.getRecord(cur.supersedes) : null;
@@ -147,8 +148,83 @@ export class Provider {
   }
 
   async exportAll(owner) {
-    const records = (await this.db.listRecords(owner))
-      .filter(r => r.status !== "forgotten");
-    return { spec_version: "0.1", records, loss_report: [] };
+    const records = [], grants = [], loss_report = [];
+    for (const r of await this.db.listRecords(owner)) {
+      if (r.status === "forgotten")
+        loss_report.push({ type: "record", id: r.id, reason: "tombstone" });
+      else records.push(r);
+    }
+    for (const g of await this.db.listGrants(owner)) {
+      if (g.revoked)
+        loss_report.push({ type: "grant", id: g.id, reason: "revoked" });
+      else grants.push(g);
+    }
+    return { spec_version: "0.1", records, grants, loss_report };
+  }
+
+  async import(owner, bundle) { return this.importAll(owner, bundle); }
+
+  async importAll(owner, bundle) {
+    const { spec_version, records, grants = [], loss_report = [] } = bundle ?? {};
+    if (spec_version !== "0.1" || !Array.isArray(records) ||
+        !Array.isArray(grants) || !Array.isArray(loss_report))
+      throw new Error("invalid or unsupported export bundle");
+
+    const report = [...loss_report];
+    const result = { imported_records: 0, imported_grants: 0, loss_report: report };
+    const deleted = new Set(), revoked = new Set();
+    for (const loss of loss_report) {
+      if (loss?.reason === "tombstone") deleted.add(loss.id);
+      if (loss?.reason === "revoked") revoked.add(loss.id);
+    }
+    // Negative entries take precedence regardless of bundle order.
+    for (const r of records)
+      if (r?.status === "forgotten" || r?.status === "tombstone") deleted.add(r.id);
+    for (const g of grants) if (g?.revoked) revoked.add(g.id);
+
+    for (const r of records) {
+      const id = r?.id;
+      const skip = reason => report.push({ type: "record", id, reason });
+      if (!id || typeof id !== "string" || r.owner !== owner) {
+        skip("invalid_record"); continue;
+      }
+      if (deleted.has(id)) { skip("tombstone"); continue; }
+      const validPayload = r.profile === "assist"
+        ? typeof r.content === "string" && r.content.length > 0
+        : ["sealed", "share"].includes(r.profile) && r.content == null && r.ciphertext;
+      if (!validPayload || !["active", "superseded"].includes(r.status) ||
+          !r.provenance?.source || !Array.isArray(r.derived_from) ||
+          typeof r.created_at !== "string" ||
+          (r.supersedes !== null && typeof r.supersedes !== "string")) {
+        skip("invalid_record"); continue;
+      }
+      if (await this.db.insertRecord(r)) result.imported_records++;
+      else {
+        const existing = await this.db.getRecord(id);
+        skip(existing?.owner === owner && existing.status === "forgotten"
+          ? "tombstone" : "conflict");
+      }
+    }
+    for (const g of grants) {
+      const id = g?.id;
+      const skip = reason => report.push({ type: "grant", id, reason });
+      if (!id || typeof id !== "string" || g.owner !== owner) {
+        skip("invalid_grant"); continue;
+      }
+      if (revoked.has(id)) { skip("revoked"); continue; }
+      if (!["assist", "training", "share"].includes(g.kind) ||
+          !(g.scope === "all" || Array.isArray(g.scope)) ||
+          (g.expires_at !== null && typeof g.expires_at !== "string")) {
+        skip("invalid_grant"); continue;
+      }
+      if (await this.db.insertGrant({ ...g, active: false, revoked: false })) {
+        result.imported_grants++;
+        report.push({ type: "grant", id, reason: "imported_inactive" });
+      } else {
+        const existing = await this.db.getGrant(id);
+        skip(existing?.owner === owner && existing.revoked ? "revoked" : "conflict");
+      }
+    }
+    return result;
   }
 }

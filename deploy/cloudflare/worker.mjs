@@ -54,6 +54,8 @@ export default {
     const [_, resource, id] = pathname.split("/");
     const body = req.method === "POST" ? await req.json().catch(() => ({})) : {};
     try {
+      if (req.method === "POST" && resource === "import")
+        return Response.json(await provider.importAll(owner, body));
       if (req.method === "POST" && resource === "records")
         return Response.json(await provider.add(owner, body), { status: 201 });
       if (req.method === "GET" && resource === "records" && id)

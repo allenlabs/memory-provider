@@ -13,13 +13,16 @@ export class SqlDriver {
   #ph(n) { return Array.from({ length: n }, (_, i) => this.placeholder(i + 1)).join(","); }
   async init() { for (const stmt of SCHEMA) await this.exec(stmt); }
 
-  async putRecord(r) {
-    await this.run(
-      `INSERT INTO ams_records (id,owner,profile,status,supersedes,created_at,data)
+  async insertRecord(r) { return this.putRecord(r, true); }
+  async putRecord(r, insertOnly = false) {
+    const params = [r.id, r.owner, r.profile, r.status, r.supersedes, r.created_at,
+       JSON.stringify(r)];
+    const sql = `INSERT INTO ams_records (id,owner,profile,status,supersedes,created_at,data)
        VALUES (${this.#ph(7)})
-       ON CONFLICT(id) DO UPDATE SET status=excluded.status, data=excluded.data`,
-      [r.id, r.owner, r.profile, r.status, r.supersedes, r.created_at,
-       JSON.stringify(r)]);
+       ON CONFLICT(id)`;
+    if (insertOnly)
+      return (await this.all(sql + " DO NOTHING RETURNING id", params)).length > 0;
+    await this.run(sql + " DO UPDATE SET status=excluded.status, data=excluded.data", params);
   }
   async getRecord(id) {
     const rows = await this.all(
@@ -31,13 +34,16 @@ export class SqlDriver {
       `SELECT data FROM ams_records WHERE owner=${this.placeholder(1)}`, [owner]);
     return rows.map(r => JSON.parse(r.data));
   }
-  async putGrant(g) {
-    await this.run(
-      `INSERT INTO ams_grants (id,owner,kind,revoked,expires_at,data)
+  async insertGrant(g) { return this.putGrant(g, true); }
+  async putGrant(g, insertOnly = false) {
+    const params = [g.id, g.owner, g.kind, g.revoked ? 1 : 0, g.expires_at,
+       JSON.stringify(g)];
+    const sql = `INSERT INTO ams_grants (id,owner,kind,revoked,expires_at,data)
        VALUES (${this.#ph(6)})
-       ON CONFLICT(id) DO UPDATE SET revoked=excluded.revoked, data=excluded.data`,
-      [g.id, g.owner, g.kind, g.revoked ? 1 : 0, g.expires_at,
-       JSON.stringify(g)]);
+       ON CONFLICT(id)`;
+    if (insertOnly)
+      return (await this.all(sql + " DO NOTHING RETURNING id", params)).length > 0;
+    await this.run(sql + " DO UPDATE SET revoked=excluded.revoked, data=excluded.data", params);
   }
   async getGrant(id) {
     const rows = await this.all(

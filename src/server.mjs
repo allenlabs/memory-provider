@@ -30,6 +30,8 @@ export const server = createServer(async (req, res) => {
   }
   const [_, resource, id] = req.url.split("/");
   try {
+    if (req.method === "POST" && resource === "import")
+      return send(res, 200, await provider.importAll(owner, body));
     if (req.method === "POST" && resource === "records")
       return send(res, 201, await provider.add(owner, body));
     if (req.method === "GET" && resource === "records" && id)
