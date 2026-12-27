@@ -16,8 +16,18 @@ const send = (res, code, body) => {
 export const server = createServer(async (req, res) => {
   const owner = ownerOf(req);
   if (!owner) return send(res, 401, { error: "unauthorized" });
+  // Buffer the whole body before parsing: a request arrives as many
+  // chunks and parsing per chunk breaks any payload split across them.
+  const chunks = [];
+  for await (const chunk of req) chunks.push(chunk);
   let body = {};
-  for await (const chunk of req) body = JSON.parse(chunk || "{}");
+  if (chunks.length) {
+    try {
+      body = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+    } catch {
+      return send(res, 400, { error: "invalid JSON body" });
+    }
+  }
   const [_, resource, id] = req.url.split("/");
   try {
     if (req.method === "POST" && resource === "records")

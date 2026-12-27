@@ -7,8 +7,31 @@ import { randomUUID } from "node:crypto";
 import { MemoryDriver } from "./drivers/memory.mjs";
 
 export class Provider {
-  constructor(driver = new MemoryDriver()) { this.db = driver; }
+  // Hard limits per user, tunable per deployment. maxRecordBytes measures
+  // the stored record as serialized JSON. Pass Infinity to disable a limit.
+  constructor(driver = new MemoryDriver(), {
+    maxRecordsPerUser = 10000,
+    maxRecordBytes = 256 * 1024,
+  } = {}) {
+    this.db = driver;
+    this.maxRecordsPerUser = maxRecordsPerUser;
+    this.maxRecordBytes = maxRecordBytes;
+  }
   async init() { await this.db.init(); return this; }
+
+  // Enforced before any write: forgotten records are tombstones and do
+  // not count toward the per-user record cap.
+  async #checkLimits(owner, rec) {
+    const size = new TextEncoder().encode(JSON.stringify(rec)).length;
+    if (size > this.maxRecordBytes)
+      throw new Error(`record too large: ${size} bytes exceeds the ` +
+        `${this.maxRecordBytes}-byte limit`);
+    const count = (await this.db.listRecords(owner))
+      .filter(r => r.status !== "forgotten").length;
+    if (count >= this.maxRecordsPerUser)
+      throw new Error(`record count limit reached: at most ` +
+        `${this.maxRecordsPerUser} records per user`);
+  }
 
   async #activeGrant(owner, kind, recordId) {
     const now = Date.now();
@@ -51,6 +74,7 @@ export class Provider {
     const rec = { id: randomUUID(), owner, profile, content, ciphertext,
       type, provenance, derived_from, supersedes: null, status: "active",
       created_at: new Date().toISOString() };
+    await this.#checkLimits(owner, rec);
     await this.db.putRecord(rec);
     return rec;
   }
@@ -80,13 +104,16 @@ export class Provider {
   async update(owner, id, patch) {
     const prev = await this.get(owner, id);
     if (!prev) throw new Error("record not found");
-    prev.status = "superseded";
-    await this.db.putRecord(prev);
     const rec = { ...prev, ...patch, id: randomUUID(),
       supersedes: prev.id, status: "active",
       created_at: new Date().toISOString() };
     if ((rec.profile === "sealed" || rec.profile === "share") && rec.content)
       throw new Error(`${rec.profile} rejects plaintext`);
+    // Validate before any write: a rejected update must leave the
+    // previous record untouched.
+    await this.#checkLimits(owner, rec);
+    prev.status = "superseded";
+    await this.db.putRecord(prev);
     await this.db.putRecord(rec);
     return rec;
   }
