@@ -78,10 +78,12 @@ test("landing honors explicit language, then browser preferences, defaulting to 
       assert.ok(html.includes(`href="?lang=${option}"`));
     assert.ok(html.includes(`aria-current="true">${lang.toUpperCase()}</a>`));
     const terms = lang === "ko"
-      ? ["두 요금제 모두 무료", "내 기기에서 암호화", "운영자도", "Assist 접근", "대기 명단에 등록하기",
-         "등록 중…", "이메일 주소를 확인", "대기 명단에 등록됐어요", "다시 시도해 주세요"]
-      : ["Both plans are free", "your device encrypts", "our operators", "Assist access", "Join the waitlist",
-         "Joining…", "Please check your email", "You’re on the waitlist", "Please try again"];
+      ? ["두 요금제 모두 무료", "내 기기에서 암호화", "운영자도", "Assist 접근",
+         "Itnory Provider가 내용을 읽을 수 없다", "Notion, EdgeEver, Obsidian", "명시적 선택",
+         "대기 명단에 등록하기", "등록 중…", "이메일 주소를 확인", "대기 명단에 등록됐어요", "다시 시도해 주세요"]
+      : ["Both plans are free", "your device encrypts", "our operators", "Assist access",
+         "Itnory Provider can’t read", "Notion, EdgeEver, or Obsidian", "explicit choice",
+         "Join the waitlist", "Joining…", "Please check your email", "You’re on the waitlist", "Please try again"];
     for (const term of terms) assert.ok(html.includes(term), term);
   }
 });

@@ -18,6 +18,11 @@ Status: early implementation. Not yet deployed for public sign-up.
 provider, offering AMS-Sealed ciphertext-only storage, waitlist
 onboarding, and full data export and deletion.
 
+The Sealed guarantee means the Itnory Provider cannot read your content.
+If you choose an external store such as Notion, EdgeEver, or Obsidian,
+that guarantee does not cover the operator of that store. Putting
+plaintext into an external store is your explicit choice.
+
 Draft legal documents for the free beta (not legal advice; subject to
 counsel review before public launch):
 

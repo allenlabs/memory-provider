@@ -10,6 +10,7 @@ const translations = {
     plans: "베타 요금제",
     sealed: "Itnory에는 암호화된 메모리만 저장돼요. Itnory 운영자도 내용을 읽을 수 없어요.",
     connected: "원하는 메모리만 골라 내가 지정한 사람과 공유할 수 있어요. Itnory는 내가 Assist 접근을 직접 허용한 경우에만 메모리 원문을 처리할 수 있어요.",
+    scope: "Sealed 보장은 Itnory Provider가 내용을 읽을 수 없다는 뜻이에요. Notion, EdgeEver, Obsidian 같은 외부 저장소를 선택하면 그 저장소 운영자에 대해서는 보장하지 않아요. 외부 저장소에 평문을 넣는 것은 사용자의 명시적 선택이에요.",
     joining: "등록 중…",
     invalid: "이메일 주소를 확인해 주세요.",
     success: "대기 명단에 등록됐어요. 초대장이 준비되면 이메일로 보내드릴게요.",
@@ -27,6 +28,7 @@ const translations = {
     plans: "Beta plans",
     sealed: "Operator-blind storage. Itnory stores only encrypted memory content. Even our operators can’t read it.",
     connected: "Share selected memories with recipients you choose. Itnory can process readable content only when you explicitly grant Assist access.",
+    scope: "The Sealed guarantee means the Itnory Provider can’t read your content. If you choose an external store such as Notion, EdgeEver, or Obsidian, that guarantee doesn’t cover the external store’s operator. Putting plaintext into an external store is your explicit choice.",
     joining: "Joining…",
     invalid: "Please check your email address.",
     success: "You’re on the waitlist. We’ll email you when your invite is ready.",
@@ -77,7 +79,8 @@ input { flex:2 1 220px; min-width:0; border:1px solid #96ada2 }
 button { flex:1 0 auto; background:#123e36; color:white; border:none; cursor:pointer }
 button:hover { background:#216554 }
 output { display:block; margin-top:12px; font-size:15px }
-aside { margin-bottom:48px; gap:20px }
+aside { gap:20px }
+main > p { margin:20px 0 48px }
 article { flex:1 1 320px; background:white; padding:28px; border:1px solid #dbe2d9; border-radius:18px }
 h2 { margin:0; letter-spacing:-1px }
 header { flex-wrap:wrap; gap:10px }
@@ -113,6 +116,7 @@ h1:lang(ko) { font-family:system-ui,sans-serif; line-height:1.2; font-size:clamp
 <p>${copy.connected}</p>
 </article>
 </aside>
+<p>${copy.scope}</p>
 </main>
 <script>
 const form = document.querySelector("form");
