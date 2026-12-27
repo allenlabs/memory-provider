@@ -14,7 +14,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        node: [20, 22, 24]
+        node: [22, 24]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -24,7 +24,7 @@ jobs:
           node-version: ${{ matrix.node }}
       - name: Check all tracked JavaScript modules
         run: git ls-files -z -- '*.mjs' | xargs -0 -r -n 1 node --check
-      - run: node --test test/provider.test.mjs
+      - run: node --test test/provider.test.mjs test/e2e-sealed.test.mjs
 
   gitleaks:
     runs-on: ubuntu-latest
