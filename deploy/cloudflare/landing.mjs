@@ -15,7 +15,23 @@ const translations = {
     invalid: "이메일 주소를 확인해 주세요.",
     success: "대기 명단에 등록됐어요. 초대장이 준비되면 이메일로 보내드릴게요.",
     failure: "이메일 주소를 저장하지 못했어요. 다시 시도해 주세요.",
-    language: "언어 선택"
+    language: "언어 선택",
+    edgeeverTitle: "EdgeEver 연결",
+    edgeeverIntro: "토큰은 Itnory 서버에 저장되지 않아요. 요청할 때만 사용되고, 아래 체크를 켜면 이 브라우저(localStorage)에만 저장돼요.",
+    edgeeverBaseUrl: "EdgeEver 주소",
+    edgeeverToken: "토큰",
+    edgeeverSave: "이 브라우저에 토큰 저장",
+    edgeeverTest: "연결 테스트",
+    edgeeverTesting: "확인 중…",
+    edgeeverOk: "연결됐어요.",
+    edgeeverFail: "연결에 실패했어요. 주소와 토큰을 확인해 주세요.",
+    edgeeverSaved: "저장된 토큰",
+    edgeeverRotate: "토큰 교체",
+    edgeeverRotateMsg: "기존 토큰을 지웠어요. 새 토큰을 입력하고 연결 테스트를 눌러 주세요.",
+    edgeeverDelete: "삭제",
+    edgeeverDeleteConfirm: "이 브라우저에 저장된 EdgeEver 토큰을 삭제할까요?",
+    edgeeverDeleted: "저장된 연결 정보를 삭제했어요.",
+    edgeeverNoJs: "연결 테스트에는 자바스크립트가 필요해요."
   },
   en: {
     title: "Itnory — Private memory for AI agents",
@@ -33,7 +49,23 @@ const translations = {
     invalid: "Please check your email address.",
     success: "You’re on the waitlist. We’ll email you when your invite is ready.",
     failure: "We couldn’t save your email. Please try again.",
-    language: "Language"
+    language: "Language",
+    edgeeverTitle: "EdgeEver connection",
+    edgeeverIntro: "Your token is never stored on Itnory’s server. It is used only within each request, and saved in this browser (localStorage) only if you check the box below.",
+    edgeeverBaseUrl: "EdgeEver URL",
+    edgeeverToken: "Token",
+    edgeeverSave: "Save token in this browser",
+    edgeeverTest: "Test connection",
+    edgeeverTesting: "Testing…",
+    edgeeverOk: "Connection verified.",
+    edgeeverFail: "Connection failed. Check the URL and token.",
+    edgeeverSaved: "Saved token",
+    edgeeverRotate: "Rotate token",
+    edgeeverRotateMsg: "Old token cleared. Enter the new token and test the connection.",
+    edgeeverDelete: "Remove",
+    edgeeverDeleteConfirm: "Remove the EdgeEver token saved in this browser?",
+    edgeeverDeleted: "Saved connection removed.",
+    edgeeverNoJs: "The connection test requires JavaScript."
   }
 };
 
@@ -89,6 +121,12 @@ nav a { color:inherit; padding:8px; text-decoration:none }
 nav a[aria-current="true"] { font-weight:bold; text-decoration:underline; text-underline-offset:5px }
 html:lang(ko) { word-break:keep-all }
 h1:lang(ko) { font-family:system-ui,sans-serif; line-height:1.2; font-size:clamp(30px,6vw,68px) }
+#edgeever-form { max-width:590px }
+#edgeever-form label { display:flex; align-items:center; gap:8px; font-size:15px; color:#425f57 }
+#edgeever-form input[type="checkbox"] { flex:0 0 auto; width:auto }
+#edgeever-saved { display:flex; gap:12px; align-items:center; justify-content:center; flex-wrap:wrap; margin-top:14px }
+#edgeever-saved[hidden] { display:none }
+#edgeever-masked { font-family:ui-monospace,monospace }
 </style>
 </head>
 <body>
@@ -116,6 +154,24 @@ h1:lang(ko) { font-family:system-ui,sans-serif; line-height:1.2; font-size:clamp
 <p>${copy.connected}</p>
 </article>
 </aside>
+<section aria-label="${copy.edgeeverTitle}">
+<h2>${copy.edgeeverTitle}</h2>
+<p>${copy.edgeeverIntro}</p>
+<noscript><style>#edgeever-form, #edgeever-saved, #edgeever-message { display:none }</style>
+<p>${copy.edgeeverNoJs}</p></noscript>
+<form id="edgeever-form" action="/api/connect/edgeever/test" method="post">
+  <input type="url" name="base_url" aria-label="${copy.edgeeverBaseUrl}" placeholder="https://edgeever.example.com" required maxlength="2048">
+  <input type="password" name="token" aria-label="${copy.edgeeverToken}" autocomplete="off" maxlength="512">
+  <label><input type="checkbox" name="save_local"> ${copy.edgeeverSave}</label>
+  <button type="submit">${copy.edgeeverTest}</button>
+</form>
+<div id="edgeever-saved" hidden>
+  <span>${copy.edgeeverSaved}: <code id="edgeever-masked"></code></span>
+  <button type="button" id="edgeever-rotate">${copy.edgeeverRotate}</button>
+  <button type="button" id="edgeever-delete">${copy.edgeeverDelete}</button>
+</div>
+<output id="edgeever-message" aria-live="polite"></output>
+</section>
 <p>${copy.scope}</p>
 </main>
 <script>
@@ -140,6 +196,107 @@ form.addEventListener("submit", async event => {
     button.disabled = false;
   }
 });
+</script>
+<script>
+(() => {
+const KEY = "itnory.edgeever";
+const text = ${JSON.stringify({
+  testing: copy.edgeeverTesting,
+  ok: copy.edgeeverOk,
+  fail: copy.edgeeverFail,
+  rotate: copy.edgeeverRotateMsg,
+  confirm: copy.edgeeverDeleteConfirm,
+  deleted: copy.edgeeverDeleted,
+})};
+const form = document.getElementById("edgeever-form");
+const saved = document.getElementById("edgeever-saved");
+const masked = document.getElementById("edgeever-masked");
+const message = document.getElementById("edgeever-message");
+const baseInput = form.elements.base_url;
+const tokenInput = form.elements.token;
+const saveBox = form.elements.save_local;
+
+function read() {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(KEY));
+    return parsed && typeof parsed === "object" ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+function mask(token) {
+  return token.length > 4
+    ? "••••••••" + token.slice(-4)
+    : "•".repeat(Math.max(token.length, 1));
+}
+function showSaved() {
+  const cred = read();
+  if (cred && typeof cred.token === "string" && cred.token) {
+    masked.textContent = mask(cred.token);
+    saved.hidden = false;
+    if (typeof cred.base_url === "string") baseInput.value = cred.base_url;
+    saveBox.checked = true;
+  } else {
+    saved.hidden = true;
+  }
+}
+showSaved();
+
+form.addEventListener("submit", async event => {
+  event.preventDefault();
+  const stored = read();
+  const base_url = baseInput.value.trim();
+  const token = tokenInput.value || stored?.token || "";
+  if (!base_url || !token) {
+    message.textContent = text.fail;
+    return;
+  }
+  message.textContent = text.testing;
+  try {
+    const response = await fetch(form.action, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ base_url, token }),
+    });
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok || !result.ok) {
+      message.textContent = text.fail;
+      return;
+    }
+    message.textContent = text.ok;
+    if (saveBox.checked) {
+      localStorage.setItem(KEY, JSON.stringify({ base_url, token }));
+    } else if (stored && stored.token === token) {
+      // Only drop a stored credential when the user just used that very
+      // token and asked not to keep it; a one-off different token must not
+      // delete the saved one.
+      localStorage.removeItem(KEY);
+    }
+    tokenInput.value = "";
+    showSaved();
+  } catch {
+    message.textContent = text.fail;
+  }
+});
+
+document.getElementById("edgeever-rotate").addEventListener("click", () => {
+  const cred = read();
+  localStorage.removeItem(KEY);
+  tokenInput.value = "";
+  if (cred && typeof cred.base_url === "string") baseInput.value = cred.base_url;
+  saved.hidden = true;
+  message.textContent = text.rotate;
+  tokenInput.focus();
+});
+
+document.getElementById("edgeever-delete").addEventListener("click", () => {
+  if (!confirm(text.confirm)) return;
+  localStorage.removeItem(KEY);
+  form.reset();
+  saved.hidden = true;
+  message.textContent = text.deleted;
+});
+})();
 </script>
 </body>
 </html>`;

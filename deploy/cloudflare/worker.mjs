@@ -2,6 +2,7 @@
 // Deploy with wrangler; see wrangler.toml.example.
 import { Provider } from "../../src/store.mjs";
 import { d1Driver } from "../../src/drivers/d1.mjs";
+import { handleConnectRoutes } from "../../src/connect-routes.mjs";
 import { landing } from "./landing.mjs";
 
 async function joinWaitlist(req, db) {
@@ -48,6 +49,14 @@ export default {
       return Response.json({ status: "ok" });
     if (req.method === "POST" && pathname === "/api/waitlist")
       return joinWaitlist(req, env.DB);
+
+    // EdgeEver live connection: credentials arrive per request and are
+    // never stored (see src/connect-routes.mjs).
+    const connect = await handleConnectRoutes(req, env, {
+      owner: /^Bearer (.+)$/.exec(req.headers.get("authorization") ?? "")?.[1] ?? null,
+      makeDriver: () => d1Driver(env.DB),
+    });
+    if (connect) return connect;
 
     provider ??= await new Provider(d1Driver(env.DB)).init();
     const owner = /^Bearer (.+)$/.exec(req.headers.get("authorization") ?? "")?.[1];
