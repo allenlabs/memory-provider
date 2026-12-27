@@ -40,9 +40,10 @@ async function joinWaitlist(req, db) {
 let provider;
 export default {
   async fetch(req, env) {
-    const { pathname } = new URL(req.url);
+    const url = new URL(req.url);
+    const { pathname } = url;
     if (req.method === "GET" && pathname === "/")
-      return new Response(landing, { headers: { "Content-Type": "text/html; charset=utf-8" } });
+      return landing(url.searchParams.get("lang"), req.headers.get("Accept-Language"));
     if (req.method === "GET" && pathname === "/health")
       return Response.json({ status: "ok" });
     if (req.method === "POST" && pathname === "/api/waitlist")

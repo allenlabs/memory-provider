@@ -57,3 +57,31 @@ test("records still require authentication and accept sealed writes", async t =>
   init.headers = { authorization: "Bearer owner" };
   assert.equal((await request("/records", init, DB)).status, 201);
 });
+
+test("landing honors explicit language, then browser preferences, defaulting to English", async () => {
+  for (const [path, languages, lang] of [
+    ["/", "", "en"],
+    ["/", "fr, KO-KR, en-US", "ko"],
+    ["/", "ko;q=0.4, en-GB;q=0.9", "en"],
+    ["/", "ko;q=0", "en"],
+    ["/", "fr, ja", "en"],
+    ["/?lang=fr", "ko", "ko"],
+    ["/?lang=en", "ko", "en"],
+    ["/?lang=ko", "en", "ko"],
+  ]) {
+    const page = await request(path, { headers: { "Accept-Language": languages } });
+    assert.equal(page.headers.get("content-language"), lang);
+    assert.equal(page.headers.get("vary"), "Accept-Language");
+    const html = await page.text();
+    assert.ok(html.includes(`<html lang="${lang}">`));
+    for (const option of ["ko", "en"])
+      assert.ok(html.includes(`href="?lang=${option}"`));
+    assert.ok(html.includes(`aria-current="true">${lang.toUpperCase()}</a>`));
+    const terms = lang === "ko"
+      ? ["두 요금제 모두 무료", "내 기기에서 암호화", "운영자도", "Assist 접근", "대기 명단에 등록하기",
+         "등록 중…", "이메일 주소를 확인", "대기 명단에 등록됐어요", "다시 시도해 주세요"]
+      : ["Both plans are free", "your device encrypts", "our operators", "Assist access", "Join the waitlist",
+         "Joining…", "Please check your email", "You’re on the waitlist", "Please try again"];
+    for (const term of terms) assert.ok(html.includes(term), term);
+  }
+});
