@@ -45,6 +45,11 @@ Even for **AMS-Sealed** records, the service stores non-encrypted structural env
 - Record identifier (`id`), owner account identifier (`owner`), profile name (`sealed`, `share`, or `assist`), record type (e.g., `fact`), provenance metadata (`provenance`), lineage links (`derived_from`, `supersedes`), record status (`active`, `superseded`, or `forgotten`), and creation timestamp (`created_at`).
 - **Recommendation:** Do not place sensitive personal data inside unencrypted `provenance` fields when using the Sealed profile.
 
+### 2.4 Scope of the Sealed Guarantee (External Storage)
+The **AMS-Sealed** guarantee means the Itnory Provider cannot read your Sealed content.
+
+It does not extend to external storage services you choose to use. If you send or store memories in an external store such as Notion, EdgeEver, or Obsidian, we cannot make that guarantee for the operator of that store. Putting plaintext into an external store is your explicit choice, and how that store handles your data depends on its own operator and settings.
+
 ---
 
 ## 3. Information We Collect and Purposes of Processing
