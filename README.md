@@ -28,6 +28,19 @@ Moving a deployment from D1 to PostgreSQL means changing the driver
 and copying rows; provider, HTTP API, and MCP adapter do not change.
 The same contract test suite runs against all four drivers.
 
+## Export and restore
+
+Save the JSON response from `GET /export` and send it unchanged as the
+body of `POST /import` with `Content-Type: application/json`. Use the same
+Bearer owner ID on both providers. Protect the file as it includes Assist
+plaintext. Keep client decryption keys separately.
+
+The response counts `imported_records` and `imported_grants`. Its
+`loss_report` lists skipped IDs and grants restored with `active: false`.
+Issue a new grant to authorize access. Existing IDs are never overwritten.
+A fresh provider cannot infer deletions or revocations made after a backup
+was taken. Use the latest export when migrating.
+
 ## Self-deploy on Cloudflare
 
 `deploy/cloudflare/` contains a Worker entry backed by D1. Create a D1

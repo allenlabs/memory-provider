@@ -16,10 +16,13 @@ const send = (res, code, body) => {
 export const server = createServer(async (req, res) => {
   const owner = ownerOf(req);
   if (!owner) return send(res, 401, { error: "unauthorized" });
-  let body = {};
-  for await (const chunk of req) body = JSON.parse(chunk || "{}");
   const [_, resource, id] = req.url.split("/");
   try {
+    const chunks = [];
+    for await (const chunk of req) chunks.push(chunk);
+    const body = JSON.parse(Buffer.concat(chunks).toString() || "{}");
+    if (req.method === "POST" && resource === "import")
+      return send(res, 200, await provider.importAll(owner, body));
     if (req.method === "POST" && resource === "records")
       return send(res, 201, await provider.add(owner, body));
     if (req.method === "GET" && resource === "records" && id)

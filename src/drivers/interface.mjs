@@ -3,9 +3,11 @@
 //
 // A driver implements:
 //   init()                          create schema if missing
+//   insertRecord(record)            insert only if absent, return boolean
 //   putRecord(record)               insert or replace by id
 //   getRecord(id)                   -> record | null
 //   listRecords(owner)              -> record[]
+//   insertGrant(grant)            insert only if absent, return boolean
 //   putGrant(grant)                 insert or replace by id
 //   getGrant(id)                    -> grant | null
 //   listGrants(owner)               -> grant[]
