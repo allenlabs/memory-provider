@@ -1,0 +1,48 @@
+# AMS Memory Provider — CONNECTED mode deployment.
+#
+# Copy to wrangler.toml, fill in the placeholders, then `wrangler deploy`.
+# See docs/segregation.md for why this is a separate deployment from the
+# Sealed-mode worker and how mode switching works (it doesn't, in place;
+# use export/import migration).
+name = "ams-memory-provider-connected"
+main = "worker.mjs"
+compatibility_date = "2026-01-01"
+# The worker import graph (store.mjs, metering.mjs, drivers) uses
+# node:crypto; nodejs_compat is not default-on before 2026-08-04.
+compatibility_flags = ["nodejs_compat"]
+
+[vars]
+# Deployment mode pin. One deployment = one mode, fixed at deploy time.
+# WARNING: advisory only — no code reads env.PROVIDER_MODE yet, so this
+# variable currently enforces nothing at runtime. Mode separation rests on
+# the dedicated D1 binding and AUTH_AUDIENCE below plus the verification
+# steps in docs/segregation.md. Do not rely on this var as a control
+# until code gates on it.
+# Never change this value on an existing deployment; to switch modes,
+# migrate data via GET /export -> POST /import to the other mode's
+# deployment (see docs/segregation.md).
+PROVIDER_MODE = "connected"
+
+# Required in production: Allen Labs Auth JWKS endpoint for Bearer JWT verification.
+# Leave unset only for local development (enables dev bearer owner-id fallback).
+AUTH_JWKS_URL = "https://auth.allenlabs.example/.well-known/jwks.json"
+# Optional strict JWT claim checks:
+AUTH_ISSUER = "https://auth.allenlabs.example"
+# AUTH_CLOCK_SKEW_SECONDS = "0"
+# Mode-specific audience. Tokens minted for the Sealed deployment are
+# rejected here and vice versa; audiences are NOT interchangeable.
+AUTH_AUDIENCE = "ams-memory-provider-connected"
+# Per-minute rate limits (defaults shown):
+RATE_LIMIT_PER_MIN = "60"
+RATE_LIMIT_CONNECT_TEST_PER_MIN = "30"
+
+# Dedicated D1 database for Connected-mode data (Share + Assist profiles,
+# connector sync state). Kept separate from the Sealed-mode database so a
+# Sealed deployment's storage never contains Assist plaintext.
+[[d1_databases]]
+binding = "DB"
+database_name = "ams-memory-connected"
+database_id = "<your-connected-d1-database-id>"
+
+# Admin routes (/api/admin/*) stay disabled until a token is set:
+#   wrangler secret put ADMIN_TOKEN
