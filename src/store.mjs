@@ -11,10 +11,82 @@ import {
 } from "./connectors/plaintext.mjs";
 import {
   resolveProviderMode,
+  requiredModeForProfile,
   assertNotPortalMode,
   assertModeAllowsOperation,
   assertModeAllowsProfile,
 } from "./mode.mjs";
+
+function searchableContent(content) {
+  if (content === null || content === undefined) return null;
+  if (typeof content === "string") return content;
+  if (typeof content === "number" || typeof content === "boolean") return String(content);
+  if (typeof content === "object") {
+    const values = [];
+    const keys = [];
+    const stack = [content];
+    const seen = new Set();
+    while (stack.length) {
+      const cur = stack.pop();
+      if (cur === null || cur === undefined) continue;
+      if (typeof cur === "string") {
+        values.push(cur);
+      } else if (typeof cur === "number" || typeof cur === "boolean") {
+        values.push(String(cur));
+      } else if (typeof cur === "object") {
+        if (seen.has(cur)) continue;
+        seen.add(cur);
+        if (Array.isArray(cur)) {
+          for (let i = cur.length - 1; i >= 0; i--) stack.push(cur[i]);
+        } else {
+          const entries = Object.entries(cur);
+          for (const [k] of entries) keys.push(k);
+          for (let i = entries.length - 1; i >= 0; i--) stack.push(entries[i][1]);
+        }
+      }
+    }
+    return `${values.join(" ")}\n${keys.join(" ")}`;
+  }
+  return String(content);
+}
+
+function toEnvelope(rec) {
+  return {
+    id: rec.id,
+    owner: rec.owner,
+    profile: rec.profile,
+    type: rec.type,
+    provenance: rec.provenance,
+    derived_from: rec.derived_from,
+    supersedes: rec.supersedes,
+    status: rec.status,
+    created_at: rec.created_at,
+  };
+}
+
+export function parseListQuery(searchParams) {
+  const opts = {};
+  if (searchParams.has("query")) opts.query = searchParams.get("query");
+  if (searchParams.has("q")) opts.q = searchParams.get("q");
+  if (searchParams.has("status")) opts.status = searchParams.get("status");
+  if (searchParams.has("type")) opts.type = searchParams.get("type");
+  if (searchParams.has("profile")) opts.profile = searchParams.get("profile");
+  if (searchParams.has("limit")) {
+    const raw = searchParams.get("limit");
+    if (!/^\d+$/.test(raw) || Number(raw) <= 0) {
+      throw new Error("limit must be a positive integer");
+    }
+    opts.limit = Number(raw);
+  }
+  if (searchParams.has("offset")) {
+    const raw = searchParams.get("offset");
+    if (!/^\d+$/.test(raw)) {
+      throw new Error("offset must be a non-negative integer");
+    }
+    opts.offset = Number(raw);
+  }
+  return opts;
+}
 
 export class Provider {
   // Hard limits per user, tunable per deployment. maxRecordBytes measures
@@ -106,14 +178,16 @@ export class Provider {
       if (!content) throw new Error("assist requires content");
       if (!await this.#activeGrant(owner, "assist", null))
         throw new Error("assist requires an active Assist grant");
-      await this.db.addExposure({ record_id: null, kind: "assist-write",
-        owner, at: new Date().toISOString() });
     } else throw new Error("unknown profile");
     const rec = { id: randomUUID(), owner, profile, content, ciphertext,
       type, provenance, derived_from, supersedes: null, status: "active",
       created_at: new Date().toISOString() };
     await this.#checkLimits(owner, rec);
     await this.db.putRecord(rec);
+    if (profile === "assist") {
+      await this.db.addExposure({ record_id: rec.id, kind: "assist-write",
+        owner, at: new Date().toISOString() });
+    }
     return rec;
   }
 
@@ -137,14 +211,68 @@ export class Provider {
     return null;
   }
 
-  async search(owner, query) {
+  async list(owner, options = {}) {
+    assertNotPortalMode(this.mode, "record list", this.modeEnv);
+    const {
+      query,
+      q,
+      status = "active",
+      type,
+      profile,
+      limit,
+      offset,
+    } = options ?? {};
+    if (query !== undefined || q !== undefined) {
+      assertModeAllowsOperation(this.mode, "connected", "assist plaintext search", this.modeEnv);
+      throw new Error("content search is not supported on record list; use search()");
+    }
+    if (!["active", "superseded", "all"].includes(status)) {
+      throw new Error('status must be "active", "superseded", or "all"');
+    }
+    if (profile !== undefined && profile !== null && profile !== "") {
+      if (typeof profile !== "string") throw new Error("profile must be a string");
+      assertModeAllowsProfile(this.mode, profile, this.modeEnv, `${profile} record list`);
+    }
+    if (limit !== undefined && (!Number.isInteger(limit) || limit <= 0)) {
+      throw new Error("limit must be a positive integer");
+    }
+    if (offset !== undefined && (!Number.isInteger(offset) || offset < 0)) {
+      throw new Error("offset must be a non-negative integer");
+    }
+
+    const records = await this.db.listRecords(owner);
+    let filtered = records.filter(r => {
+      if (r.status === "forgotten") return false;
+      if (status !== "all" && r.status !== status) return false;
+      if (this.mode) {
+        const required = requiredModeForProfile(r.profile);
+        if (required && required !== this.mode) return false;
+      }
+      if (type !== undefined && type !== null && type !== "" && r.type !== type) return false;
+      if (profile !== undefined && profile !== null && profile !== "" && r.profile !== profile) return false;
+      return true;
+    });
+
+    if (offset !== undefined || limit !== undefined) {
+      const start = offset ?? 0;
+      filtered = limit !== undefined
+        ? filtered.slice(start, start + limit)
+        : filtered.slice(start);
+    }
+
+    return filtered.map(toEnvelope);
+  }
+
+  async search(owner, query = "") {
     assertModeAllowsOperation(this.mode, "connected", "assist plaintext search", this.modeEnv);
     // Sealed/share records are ciphertext: server search covers assist
     // plaintext only. Client-side search handles the blind profiles.
-    const q = query.toLowerCase();
-    return (await this.db.listRecords(owner)).filter(r =>
-      r.status === "active" && r.profile === "assist" &&
-      r.content.toLowerCase().includes(q));
+    const q = String(query ?? "").toLowerCase();
+    return (await this.db.listRecords(owner)).filter(r => {
+      if (r.status !== "active" || r.profile !== "assist") return false;
+      const text = searchableContent(r.content);
+      return text !== null && text.toLowerCase().includes(q);
+    });
   }
 
   async update(owner, id, patch) {
@@ -194,17 +322,46 @@ export class Provider {
 
   async explain(owner, id) {
     assertNotPortalMode(this.mode, "record explain", this.modeEnv);
-    const chain = [], seen = new Set(); let cur = await this.db.getRecord(id);
-    if (cur && cur.owner === owner) {
+    const root = await this.db.getRecord(id);
+    if (!root || root.owner !== owner) {
+      return { chain: [], exposures: [] };
+    }
+    assertModeAllowsProfile(this.mode, root.profile, this.modeEnv, `${root.profile} record explain`);
+
+    const chain = [];
+    const seen = new Set();
+    const queue = [root];
+    while (queue.length) {
+      const cur = queue.shift();
+      if (!cur || cur.owner !== owner || seen.has(cur.id)) continue;
       assertModeAllowsProfile(this.mode, cur.profile, this.modeEnv, `${cur.profile} record explain`);
-    }
-    while (cur && cur.owner === owner && !seen.has(cur.id)) {
       seen.add(cur.id);
-      chain.push({ id: cur.id, profile: cur.profile, status: cur.status,
-        provenance: cur.provenance, derived_from: cur.derived_from });
-      cur = cur.supersedes ? await this.db.getRecord(cur.supersedes) : null;
+      chain.push({
+        id: cur.id,
+        profile: cur.profile,
+        status: cur.status,
+        provenance: cur.provenance,
+        derived_from: cur.derived_from,
+        supersedes: cur.supersedes,
+        created_at: cur.created_at,
+      });
+      if (cur.supersedes && !seen.has(cur.supersedes)) {
+        const prev = await this.db.getRecord(cur.supersedes);
+        if (prev) queue.push(prev);
+      }
+      if (Array.isArray(cur.derived_from)) {
+        for (const parentId of cur.derived_from) {
+          if (parentId && !seen.has(parentId)) {
+            const parent = await this.db.getRecord(parentId);
+            if (parent) queue.push(parent);
+          }
+        }
+      }
     }
-    return { chain, exposures: await this.db.listExposures(id) };
+
+    const exposures = (await this.db.listExposures(id))
+      .filter(e => !e.owner || e.owner === owner);
+    return { chain, exposures };
   }
 
   async exportAll(owner) {
@@ -263,7 +420,9 @@ export class Provider {
       }
       if (deleted.has(id)) { skip("tombstone"); continue; }
       const validPayload = r.profile === "assist"
-        ? typeof r.content === "string" && r.content.length > 0
+        ? (typeof r.content === "string"
+            ? r.content.length > 0
+            : r.content !== null && typeof r.content === "object")
         : ["sealed", "share"].includes(r.profile) && r.content == null && r.ciphertext;
       if (!validPayload || !["active", "superseded"].includes(r.status) ||
           !r.provenance?.source || !Array.isArray(r.derived_from) ||

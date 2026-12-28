@@ -133,7 +133,7 @@ test("resolveProviderMode normalizes sealed/connected, accepts unset, and fails 
   );
 
   for (const p of [
-    "/records", "/records/r1", "/search", "/grants", "/grants/g1",
+    "/records", "/records/r1", "/records/r1/explain", "/search", "/grants", "/grants/g1",
     "/import", "/export", "/explain/r1",
     "/api/sync/notion", "/api/sync/edgeever",
     "/api/connect/notion/test", "/api/connect/edgeever/test",
@@ -1039,6 +1039,7 @@ test("Provider(mode=portal) rejects all data operations with 403 and mode select
     "add",
   );
   await assertPortalBlocked(() => p.get("alice", "r1"), "get");
+  await assertPortalBlocked(() => p.list("alice"), "list");
   await assertPortalBlocked(() => p.update("alice", "r1", { ciphertext: "enc2" }), "update");
   await assertPortalBlocked(() => p.forget("alice", "r1"), "forget");
   await assertPortalBlocked(() => p.search("alice", "hello"), "search");
@@ -1091,7 +1092,9 @@ test("Worker in PROVIDER_MODE=portal serves landing/health/waitlist and rejects 
       method: "POST", headers: { "content-type": "application/json" },
       body: JSON.stringify({ profile: "sealed", ciphertext: "enc", provenance: { source: "app" } }),
     }],
+    ["GET /records", "/records", { method: "GET", headers: auth }],
     ["GET /records/:id", "/records/r-1", { method: "GET", headers: auth }],
+    ["GET /records/:id/explain", "/records/r-1/explain", { method: "GET", headers: auth }],
     ["DELETE /records/:id", "/records/r-1", { method: "DELETE", headers: auth }],
     ["POST /search", "/search", { method: "POST", headers: auth, body: JSON.stringify({ query: "hi" }) }],
     ["POST /grants", "/grants", {
@@ -1177,7 +1180,9 @@ test("Node HTTP server in PROVIDER_MODE=portal rejects data APIs with 403 and mo
       method: "POST", headers,
       body: JSON.stringify({ profile: "sealed", ciphertext: "c1", provenance: { source: "node" } }),
     }],
+    ["GET /records", "/records", { method: "GET", headers }],
     ["GET /records/:id", "/records/r-1", { method: "GET", headers }],
+    ["GET /records/:id/explain", "/records/r-1/explain", { method: "GET", headers }],
     ["DELETE /records/:id", "/records/r-1", { method: "DELETE", headers }],
     ["POST /search", "/search", { method: "POST", headers, body: JSON.stringify({ query: "hi" }) }],
     ["POST /grants", "/grants", { method: "POST", headers, body: JSON.stringify({ kind: "assist", grantee: "ai" }) }],

@@ -1,5 +1,5 @@
 import { createServer } from "node:http";
-import { Provider } from "./store.mjs";
+import { Provider, parseListQuery } from "./store.mjs";
 import { authenticateRequest } from "./auth.mjs";
 import {
   resolveProviderMode,
@@ -104,25 +104,33 @@ export function createAppServer({
         return send(res, 400, { error: "invalid JSON body" }, rlHeaders);
       }
     }
-    const [_, resource, id] = req.url.split("/");
+    const url = new URL(req.url, "http://localhost");
+    const trimmedPath = url.pathname.length > 1
+      ? url.pathname.replace(/\/+$/, "")
+      : url.pathname;
+    const [, resource, id, sub, extra] = trimmedPath.split("/");
     try {
-      if (req.method === "POST" && resource === "import")
+      if (req.method === "POST" && resource === "import" && !id && !sub && extra === undefined)
         return send(res, 200, await activeProvider.importAll(owner, body), rlHeaders);
-      if (req.method === "POST" && resource === "records")
+      if (req.method === "POST" && resource === "records" && !id && !sub && extra === undefined)
         return send(res, 201, await activeProvider.add(owner, body), rlHeaders);
-      if (req.method === "GET" && resource === "records" && id)
-        return send(res, 200, await activeProvider.get(owner, id, req.headers["x-grantee"]), rlHeaders);
-      if (req.method === "POST" && resource === "search")
-        return send(res, 200, await activeProvider.search(owner, body.query ?? ""), rlHeaders);
-      if (req.method === "POST" && resource === "grants")
-        return send(res, 201, await activeProvider.createGrant(owner, body), rlHeaders);
-      if (req.method === "DELETE" && resource === "grants")
-        return send(res, 200, await activeProvider.revokeGrant(owner, id), rlHeaders);
-      if (req.method === "DELETE" && resource === "records")
-        return send(res, 200, await activeProvider.forget(owner, id), rlHeaders);
-      if (req.method === "GET" && resource === "explain")
+      if (req.method === "GET" && resource === "records" && !id && !sub && extra === undefined)
+        return send(res, 200, await activeProvider.list(owner, parseListQuery(url.searchParams)), rlHeaders);
+      if (req.method === "GET" && resource === "records" && id && sub === "explain" && extra === undefined)
         return send(res, 200, await activeProvider.explain(owner, id), rlHeaders);
-      if (req.method === "GET" && resource === "export")
+      if (req.method === "GET" && resource === "records" && id && !sub && extra === undefined)
+        return send(res, 200, await activeProvider.get(owner, id, req.headers["x-grantee"]), rlHeaders);
+      if (req.method === "POST" && resource === "search" && !id && !sub && extra === undefined)
+        return send(res, 200, await activeProvider.search(owner, body.query ?? ""), rlHeaders);
+      if (req.method === "POST" && resource === "grants" && !id && !sub && extra === undefined)
+        return send(res, 201, await activeProvider.createGrant(owner, body), rlHeaders);
+      if (req.method === "DELETE" && resource === "grants" && id && !sub && extra === undefined)
+        return send(res, 200, await activeProvider.revokeGrant(owner, id), rlHeaders);
+      if (req.method === "DELETE" && resource === "records" && id && !sub && extra === undefined)
+        return send(res, 200, await activeProvider.forget(owner, id), rlHeaders);
+      if (req.method === "GET" && resource === "explain" && id && !sub && extra === undefined)
+        return send(res, 200, await activeProvider.explain(owner, id), rlHeaders);
+      if (req.method === "GET" && resource === "export" && !id && !sub && extra === undefined)
         return send(res, 200, await activeProvider.exportAll(owner), rlHeaders);
       return send(res, 404, { error: "not found" }, rlHeaders);
     } catch (e) {

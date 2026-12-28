@@ -8,7 +8,7 @@ const provider = new Provider(undefined, {
   env: process.env,
 });
 const owner = process.env.AMS_OWNER ?? "local-user";
-const tools = ["add", "search", "get", "forget", "explain"].map(name => ({
+const tools = ["add", "search", "get", "list", "forget", "explain"].map(name => ({
   name: `ams_${name}`,
   description: `AMS ${name} operation`,
   inputSchema: { type: "object", additionalProperties: true },
@@ -19,6 +19,7 @@ const call = async (name, args) => {
     case "ams_add": return await provider.add(owner, args);
     case "ams_search": return await provider.search(owner, args.query ?? "");
     case "ams_get": return await provider.get(owner, args.id);
+    case "ams_list": return await provider.list(owner, args);
     case "ams_forget": return await provider.forget(owner, args.id);
     case "ams_explain": return await provider.explain(owner, args.id);
     default: throw new Error(`unknown tool ${name}`);

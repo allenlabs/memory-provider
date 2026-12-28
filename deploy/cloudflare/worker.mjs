@@ -1,6 +1,6 @@
 // Cloudflare Worker entry: D1-backed provider for self-deployment.
 // Deploy with wrangler; see wrangler.toml.example.
-import { Provider } from "../../src/store.mjs";
+import { Provider, parseListQuery } from "../../src/store.mjs";
 import { d1Driver } from "../../src/drivers/d1.mjs";
 import { NotionConnector } from "../../src/connectors/notion.mjs";
 import { allowsPlaintext } from "../../src/connectors/plaintext.mjs";
@@ -489,24 +489,31 @@ export default {
       return withRateLimitHeaders(Response.json({ error: "Storage unavailable" }, { status: 503 }), rl);
     }
     const provider = await getProvider(env.DB, providerMode, env);
-    const [_, resource, id] = pathname.split("/");
+    const trimmedPath = pathname.length > 1 ? pathname.replace(/\/+$/, "") : pathname;
+    const [, resource, id, sub, extra] = trimmedPath.split("/");
     const body = req.method === "POST" ? await req.json().catch(() => ({})) : {};
     try {
-      if (req.method === "POST" && resource === "import")
+      if (req.method === "POST" && resource === "import" && !id && !sub && extra === undefined)
         return withRateLimitHeaders(Response.json(await provider.importAll(owner, body)), rl);
-      if (req.method === "POST" && resource === "records")
+      if (req.method === "POST" && resource === "records" && !id && !sub && extra === undefined)
         return withRateLimitHeaders(Response.json(await provider.add(owner, body), { status: 201 }), rl);
-      if (req.method === "GET" && resource === "records" && id)
+      if (req.method === "GET" && resource === "records" && !id && !sub && extra === undefined)
+        return withRateLimitHeaders(Response.json(await provider.list(owner, parseListQuery(url.searchParams))), rl);
+      if (req.method === "GET" && resource === "records" && id && sub === "explain" && extra === undefined)
+        return withRateLimitHeaders(Response.json(await provider.explain(owner, id)), rl);
+      if (req.method === "GET" && resource === "records" && id && !sub && extra === undefined)
         return withRateLimitHeaders(Response.json(await provider.get(owner, id, req.headers.get("x-grantee"))), rl);
-      if (req.method === "POST" && resource === "search")
+      if (req.method === "POST" && resource === "search" && !id && !sub && extra === undefined)
         return withRateLimitHeaders(Response.json(await provider.search(owner, body.query ?? "")), rl);
-      if (req.method === "POST" && resource === "grants")
+      if (req.method === "POST" && resource === "grants" && !id && !sub && extra === undefined)
         return withRateLimitHeaders(Response.json(await provider.createGrant(owner, body), { status: 201 }), rl);
-      if (req.method === "DELETE" && resource === "grants")
+      if (req.method === "DELETE" && resource === "grants" && id && !sub && extra === undefined)
         return withRateLimitHeaders(Response.json(await provider.revokeGrant(owner, id)), rl);
-      if (req.method === "DELETE" && resource === "records")
+      if (req.method === "DELETE" && resource === "records" && id && !sub && extra === undefined)
         return withRateLimitHeaders(Response.json(await provider.forget(owner, id)), rl);
-      if (req.method === "GET" && resource === "export")
+      if (req.method === "GET" && resource === "explain" && id && !sub && extra === undefined)
+        return withRateLimitHeaders(Response.json(await provider.explain(owner, id)), rl);
+      if (req.method === "GET" && resource === "export" && !id && !sub && extra === undefined)
         return withRateLimitHeaders(Response.json(await provider.exportAll(owner)), rl);
       return withRateLimitHeaders(Response.json({ error: "not found" }, { status: 404 }), rl);
     } catch (e) {
