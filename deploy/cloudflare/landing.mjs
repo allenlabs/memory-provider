@@ -1,7 +1,19 @@
+import { resolveProviderMode, providerModeUrl } from "../../src/mode.mjs";
+
 const translations = {
   ko: {
     title: "Itnory — AI 에이전트를 위한 나만의 메모리",
     beta: "베타 기간 무료",
+    modeLabel: "현재 모드",
+    modeCurrentBadge: "현재 모드",
+    modeSealedName: "Sealed",
+    modeConnectedName: "Connected",
+    modeAllName: "Sealed + Connected",
+    modeSealedDesc: "암호문 전용 — Sealed 프로파일 연산만 허용해요.",
+    modeConnectedDesc: "Share · Assist · 커넥터 평문 연산만 허용해요.",
+    modeAllDesc: "모든 프로파일(Sealed · Connected)이 활성화되어 있어요.",
+    modeSwitchToConnected: "Connected 모드로 이동",
+    modeSwitchToSealed: "Sealed 모드로 이동",
     headline: "AI 에이전트는 기억하고<br>내 정보는 내가 지켜요",
     intro: "AI 에이전트가 내 취향과 진행 중인 프로젝트를 기억해요. Sealed를 쓰면 메모리를 Itnory로 보내기 전에 내 기기에서 암호화해요. 암호를 풀 수 있는 키는 나만 가지고 있어요.",
     email: "이메일 주소",
@@ -84,6 +96,16 @@ const translations = {
   en: {
     title: "Itnory — Private memory for AI agents",
     beta: "Free beta",
+    modeLabel: "Current mode",
+    modeCurrentBadge: "Current mode",
+    modeSealedName: "Sealed",
+    modeConnectedName: "Connected",
+    modeAllName: "Sealed + Connected",
+    modeSealedDesc: "Ciphertext-only — accepts Sealed profile operations only.",
+    modeConnectedDesc: "Handles Share, Assist, and connector plaintext operations only.",
+    modeAllDesc: "All profiles (Sealed and Connected) are enabled on this instance.",
+    modeSwitchToConnected: "Switch to Connected mode",
+    modeSwitchToSealed: "Switch to Sealed mode",
     headline: "Memory for your agents.<br>Private by design.",
     intro: "Let your AI agents remember your preferences and projects. With Sealed, your device encrypts each memory before it reaches Itnory. Only you hold the keys.",
     email: "Email address",
@@ -180,9 +202,67 @@ function preferredLanguage(header) {
   return best;
 }
 
-export function landing(query, header) {
+function escapeHtml(value) {
+  return String(value)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function hostOf(url) {
+  try {
+    return new URL(url).host;
+  } catch {
+    return url;
+  }
+}
+
+function renderModeBar(mode, copy, sealedUrl, connectedUrl) {
+  const safeSealedUrl = escapeHtml(sealedUrl);
+  const safeConnectedUrl = escapeHtml(connectedUrl);
+  const safeSealedHost = escapeHtml(hostOf(sealedUrl));
+  const safeConnectedHost = escapeHtml(hostOf(connectedUrl));
+  if (mode === "sealed") {
+    return `<section id="provider-mode" class="mode-bar" data-mode="sealed" aria-label="${copy.modeLabel}">
+  <div class="mode-info"><strong>${copy.modeLabel}: ${copy.modeSealedName}</strong><span>${copy.modeSealedDesc}</span></div>
+  <a id="other-mode-link" class="mode-link" href="${safeConnectedUrl}">${copy.modeSwitchToConnected} (${safeConnectedHost}) &rarr;</a>
+</section>`;
+  }
+  if (mode === "connected") {
+    return `<section id="provider-mode" class="mode-bar" data-mode="connected" aria-label="${copy.modeLabel}">
+  <div class="mode-info"><strong>${copy.modeLabel}: ${copy.modeConnectedName}</strong><span>${copy.modeConnectedDesc}</span></div>
+  <a id="other-mode-link" class="mode-link" href="${safeSealedUrl}">${copy.modeSwitchToSealed} (${safeSealedHost}) &rarr;</a>
+</section>`;
+  }
+  return `<section id="provider-mode" class="mode-bar" data-mode="all" aria-label="${copy.modeLabel}">
+  <div class="mode-info"><strong>${copy.modeLabel}: ${copy.modeAllName}</strong><span>${copy.modeAllDesc}</span></div>
+  <div class="mode-links">
+    <a class="mode-link" href="${safeSealedUrl}">Sealed (${safeSealedHost})</a>
+    <a class="mode-link" href="${safeConnectedUrl}">Connected (${safeConnectedHost})</a>
+  </div>
+</section>`;
+}
+
+export function landing(query, header, env = {}) {
   const lang = query === "ko" || query === "en" ? query : preferredLanguage(header);
   const copy = translations[lang];
+  const mode = resolveProviderMode(env);
+  const sealedUrl = providerModeUrl("sealed", env);
+  const connectedUrl = providerModeUrl("connected", env);
+  const modeBarHtml = renderModeBar(mode, copy, sealedUrl, connectedUrl);
+  const sealedCardBadge = mode === "sealed"
+    ? `<span class="mode-pill">${copy.modeCurrentBadge}</span>`
+    : "";
+  const connectedCardBadge = mode === "connected"
+    ? `<span class="mode-pill">${copy.modeCurrentBadge}</span>`
+    : "";
+  const sealedCardLink = mode === "connected"
+    ? `<p class="mode-card-link"><a href="${escapeHtml(sealedUrl)}">${copy.modeSwitchToSealed} (${escapeHtml(hostOf(sealedUrl))}) &rarr;</a></p>`
+    : "";
+  const connectedCardLink = mode === "sealed"
+    ? `<p class="mode-card-link"><a href="${escapeHtml(connectedUrl)}">${copy.modeSwitchToConnected} (${escapeHtml(hostOf(connectedUrl))}) &rarr;</a></p>`
+    : "";
   const html = `<!doctype html>
 <html lang="${lang}">
 <head>
@@ -248,6 +328,14 @@ h1:lang(ko) { font-family:system-ui,sans-serif; line-height:1.2; font-size:clamp
 #invite-token-box { margin-top:14px; font-size:15px }
 #invite-token-box[hidden] { display:none }
 #invite-token { display:block; font-family:ui-monospace,SFMono-Regular,Menlo,monospace; word-break:break-all; margin-top:6px; background:#f7f8f2; padding:10px 12px; border:1px solid #dbe2d9; border-radius:8px }
+.mode-bar { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; margin:18px 0 0; padding:14px 18px; background:white; border:1px solid #ccd8cd; border-radius:14px; font-size:15px }
+.mode-info { display:flex; align-items:center; gap:10px; flex-wrap:wrap }
+.mode-info span { background:none; padding:0; border-radius:0; font-weight:400; color:#425f57 }
+.mode-links { display:flex; gap:12px; flex-wrap:wrap }
+.mode-link, .mode-card-link a { color:#123e36; font-weight:600; text-decoration:underline; text-underline-offset:4px }
+.mode-pill { background:#123e36; color:white; margin-left:8px }
+.plan-badges { display:flex; align-items:center; gap:6px }
+article.active-mode { border-color:#123e36; box-shadow:0 0 0 1px #123e36 }
 </style>
 </head>
 <body>
@@ -256,6 +344,7 @@ h1:lang(ko) { font-family:system-ui,sans-serif; line-height:1.2; font-size:clamp
   <a href="?lang=en" lang="en" aria-label="English" aria-current="${lang === 'en'}">EN</a>
 </nav></header>
 <main>
+${modeBarHtml}
 <section class="hero">
 <h1>${copy.headline}</h1>
 <p>${copy.intro}</p>
@@ -281,13 +370,13 @@ h1:lang(ko) { font-family:system-ui,sans-serif; line-height:1.2; font-size:clamp
 </div>
 </section>
 <aside aria-label="${copy.plans}">
-<article>
-<div><h2>Sealed</h2><span>${copy.beta}</span></div>
-<p>${copy.sealed}</p>
+<article${mode === "sealed" ? ' class="active-mode"' : ""}>
+<div><h2>Sealed</h2><div class="plan-badges">${sealedCardBadge}<span>${copy.beta}</span></div></div>
+<p>${copy.sealed}</p>${sealedCardLink}
 </article>
-<article>
-<div><h2>Connected</h2><span>${copy.beta}</span></div>
-<p>${copy.connected}</p>
+<article${mode === "connected" ? ' class="active-mode"' : ""}>
+<div><h2>Connected</h2><div class="plan-badges">${connectedCardBadge}<span>${copy.beta}</span></div></div>
+<p>${copy.connected}</p>${connectedCardLink}
 </article>
 </aside>
 <section aria-label="${copy.edgeeverTitle}">

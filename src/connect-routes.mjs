@@ -37,6 +37,13 @@ import {
   hasPlaintextPayload,
   recordToNotePayload,
 } from "./connectors/edgeever.mjs";
+import {
+  resolveProviderMode,
+  ProviderModeError,
+  InvalidProviderModeError,
+  assertModeAllowsOperation,
+  assertModeAllowsProfile,
+} from "./mode.mjs";
 
 const TEST_PATH = "/api/connect/edgeever/test";
 const SYNC_PATH = "/api/sync/edgeever";
@@ -177,13 +184,18 @@ async function syncNow(req, env, { owner, makeDriver, fetch: fetchImpl }) {
   if (!owner) {
     return Response.json({ error: "unauthorized" }, { status: 401 });
   }
+  const providerMode = resolveProviderMode(env);
   const body = await readJson(req);
   const credentials = parseCredentials(body);
   const recordIds = parseRecordIds(body);
 
+  if (providerMode === "sealed" && body.plaintext === true) {
+    assertModeAllowsOperation(providerMode, "connected", "connector plaintext sync", env);
+  }
+
   const driver = await driverFor(env, makeDriver);
   const allRecords = await driver.listRecords(owner);
-  const grants = await driver.listGrants(owner);
+  const grants = providerMode === "sealed" ? [] : await driver.listGrants(owner);
 
   let targets;
   const skipped = [];
@@ -200,6 +212,19 @@ async function syncNow(req, env, { owner, makeDriver, fetch: fetchImpl }) {
     }
   } else {
     targets = allRecords.filter(r => r.status === "active");
+  }
+
+  if (providerMode === "sealed") {
+    for (const record of targets) {
+      if (hasPlaintextPayload(record)) {
+        assertModeAllowsOperation(providerMode, "connected", "connector plaintext sync", env);
+      }
+      assertModeAllowsProfile(providerMode, record.profile, env, `${record.profile} connector sync`);
+    }
+  } else if (providerMode === "connected") {
+    for (const record of targets) {
+      assertModeAllowsProfile(providerMode, record.profile, env, `${record.profile} connector sync`);
+    }
   }
 
   const connector = makeConnector(credentials, { grants, fetch: fetchImpl });
@@ -280,6 +305,12 @@ export async function handleConnectRoutes(req, env, deps = {}) {
     }
     return await syncNow(req, env, { owner, makeDriver, fetch: fetchImpl });
   } catch (e) {
+    if (e instanceof ProviderModeError) {
+      return Response.json(e.toJSON(), { status: 403 });
+    }
+    if (e instanceof InvalidProviderModeError) {
+      return Response.json({ error: e.message, code: e.code }, { status: 500 });
+    }
     if (e instanceof BadRequest) {
       return Response.json({ error: e.message }, { status: 400 });
     }

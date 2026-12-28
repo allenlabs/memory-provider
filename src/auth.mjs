@@ -8,6 +8,8 @@
 // - Local dev (AUTH_JWKS_URL unset): keeps the dev bearer stub where the
 //   raw Bearer token is treated as the owner ID. Never use in production.
 
+import { resolveProviderMode, InvalidProviderModeError } from "./mode.mjs";
+
 const MAX_TOKEN_LENGTH = 8192;
 const MAX_OWNER_LENGTH = 256;
 const DEFAULT_JWKS_TTL_MS = 5 * 60 * 1000;
@@ -262,10 +264,72 @@ function validateClaims(payload, { issuer, audience, nowSec, clockSkewSeconds })
   return sub;
 }
 
+function audienceTargetsMode(audience, mode) {
+  const lower = audience.toLowerCase();
+  if (
+    lower === mode ||
+    lower.endsWith(`:${mode}`) ||
+    lower.endsWith(`/${mode}`) ||
+    lower.endsWith(`-${mode}`) ||
+    lower.endsWith(`_${mode}`)
+  ) {
+    return true;
+  }
+  try {
+    const parsed = new URL(audience);
+    if (parsed.hostname.toLowerCase().startsWith(`${mode}.`)) {
+      return true;
+    }
+  } catch {
+    // Not a URL.
+  }
+  return false;
+}
+
+// Resolves the expected JWT `aud` claim from `env.AUTH_AUDIENCE` and
+// `env.PROVIDER_MODE`. When a provider mode ("sealed" | "connected") is
+// active, the mode is always bound into the expected audience so tokens
+// minted for one mode cannot be replayed against the other:
+// - AUTH_AUDIENCE="ams-memory-provider" + PROVIDER_MODE="sealed"
+//     -> "ams-memory-provider:sealed"
+// - AUTH_AUDIENCE="ams-memory-provider:sealed" + PROVIDER_MODE="sealed"
+//     -> "ams-memory-provider:sealed"
+// - AUTH_AUDIENCE="https://sealed.itnory.allenlabs.org" + PROVIDER_MODE="sealed"
+//     -> "https://sealed.itnory.allenlabs.org"
+// - AUTH_AUDIENCE unset + PROVIDER_MODE="sealed"
+//     -> "itnory:sealed"
+// - AUTH_AUDIENCE targeting the opposite mode -> fails closed (503).
+export function resolveExpectedAudience(env = {}, mode = undefined) {
+  const resolvedMode = mode === undefined
+    ? resolveProviderMode(env)
+    : resolveProviderMode(mode);
+  const rawAud = typeof env?.AUTH_AUDIENCE === "string"
+    ? env.AUTH_AUDIENCE.trim()
+    : "";
+  if (!resolvedMode) {
+    return rawAud || null;
+  }
+  const opposite = resolvedMode === "sealed" ? "connected" : "sealed";
+  if (!rawAud) {
+    return `itnory:${resolvedMode}`;
+  }
+  if (audienceTargetsMode(rawAud, opposite)) {
+    throw new AuthError(
+      `AUTH_AUDIENCE conflicts with PROVIDER_MODE=${resolvedMode}`,
+      { status: 503, code: "auth_misconfigured" },
+    );
+  }
+  if (audienceTargetsMode(rawAud, resolvedMode)) {
+    return rawAud;
+  }
+  return `${rawAud}:${resolvedMode}`;
+}
+
 export async function verifyJwt(token, {
   jwksUrl,
   issuer = null,
   audience = null,
+  providerMode = null,
   fetch: fetchImpl = globalThis.fetch,
   now = Date.now(),
   clockSkewSeconds = 0,
@@ -290,10 +354,14 @@ export async function verifyJwt(token, {
   }
   const algSpec = ALLOWED_ALGS[header.alg];
 
+  const expectedAudience = providerMode
+    ? resolveExpectedAudience({ AUTH_AUDIENCE: audience ?? "" }, providerMode)
+    : (audience || null);
+
   const payload = decodeJsonSegment(payloadB64);
   const owner = validateClaims(payload, {
     issuer: issuer || null,
-    audience: audience || null,
+    audience: expectedAudience,
     nowSec: now / 1000,
     clockSkewSeconds,
   });
@@ -373,6 +441,18 @@ export function extractBearerToken(req) {
 //   { ok: true, owner, mode: "jwt" | "dev", claims? }
 //   { ok: false, status: 401 | 503, error: string }
 export async function authenticateRequest(req, env = {}, options = {}) {
+  let providerMode;
+  try {
+    providerMode = options.providerMode !== undefined
+      ? resolveProviderMode(options.providerMode)
+      : resolveProviderMode(env);
+  } catch (err) {
+    if (err instanceof InvalidProviderModeError) {
+      return { ok: false, status: 503, error: "auth unavailable" };
+    }
+    throw err;
+  }
+
   const jwksUrl = typeof env?.AUTH_JWKS_URL === "string"
     ? env.AUTH_JWKS_URL.trim()
     : "";
@@ -392,7 +472,6 @@ export async function authenticateRequest(req, env = {}, options = {}) {
 
   const fetchImpl = options.fetch ?? (typeof env?.fetch === "function" ? env.fetch : globalThis.fetch);
   const issuer = typeof env?.AUTH_ISSUER === "string" ? env.AUTH_ISSUER.trim() || null : null;
-  const audience = typeof env?.AUTH_AUDIENCE === "string" ? env.AUTH_AUDIENCE.trim() || null : null;
   const skewRaw = env?.AUTH_CLOCK_SKEW_SECONDS;
   const clockSkewSeconds = options.clockSkewSeconds ??
     (skewRaw !== undefined && skewRaw !== "" && Number.isFinite(Number(skewRaw)) && Number(skewRaw) >= 0
@@ -400,6 +479,7 @@ export async function authenticateRequest(req, env = {}, options = {}) {
       : 0);
 
   try {
+    const audience = resolveExpectedAudience(env, providerMode);
     const verified = await verifyJwt(token, {
       jwksUrl,
       issuer,

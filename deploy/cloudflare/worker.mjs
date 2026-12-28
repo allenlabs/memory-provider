@@ -7,6 +7,13 @@ import { allowsPlaintext } from "../../src/connectors/plaintext.mjs";
 import { handleConnectRoutes } from "../../src/connect-routes.mjs";
 import { authenticateRequest } from "../../src/auth.mjs";
 import {
+  resolveProviderMode,
+  ProviderModeError,
+  InvalidProviderModeError,
+  assertModeAllowsOperation,
+  assertModeAllowsProfile,
+} from "../../src/mode.mjs";
+import {
   checkRateLimit,
   clientIpOf,
   isConnectTestPath,
@@ -209,7 +216,7 @@ async function testNotionToken(req, env) {
   }, 502, NO_STORE);
 }
 
-async function syncNotion(req, env, owner, provider) {
+async function syncNotion(req, env, owner, provider, providerMode = null) {
   let body;
   try {
     body = await parseObjectBody(req);
@@ -235,6 +242,17 @@ async function syncNotion(req, env, owner, provider) {
     );
   }
 
+  try {
+    if (providerMode === "sealed" && body.plaintext === true) {
+      assertModeAllowsOperation(providerMode, "connected", "connector plaintext sync", env);
+    }
+  } catch (err) {
+    if (err instanceof ProviderModeError) {
+      return jsonResponse(err.toJSON(), 403, NO_STORE);
+    }
+    throw err;
+  }
+
   const connector = new NotionConnector({
     token,
     databaseId,
@@ -242,7 +260,7 @@ async function syncNotion(req, env, owner, provider) {
   });
 
   const allRecords = await provider.db.listRecords(owner);
-  const grants = await provider.db.listGrants(owner);
+  const grants = providerMode === "sealed" ? [] : await provider.db.listGrants(owner);
   const results = [];
   const skipped = [];
 
@@ -263,6 +281,26 @@ async function syncNotion(req, env, owner, provider) {
     }
   } else {
     targets = allRecords.filter(r => r.status === "active");
+  }
+
+  try {
+    if (providerMode === "sealed") {
+      for (const record of targets) {
+        if (record.payload != null || record.content != null) {
+          assertModeAllowsOperation(providerMode, "connected", "connector plaintext sync", env);
+        }
+        assertModeAllowsProfile(providerMode, record.profile, env, `${record.profile} connector sync`);
+      }
+    } else if (providerMode === "connected") {
+      for (const record of targets) {
+        assertModeAllowsProfile(providerMode, record.profile, env, `${record.profile} connector sync`);
+      }
+    }
+  } catch (err) {
+    if (err instanceof ProviderModeError) {
+      return jsonResponse(err.toJSON(), 403, NO_STORE);
+    }
+    throw err;
   }
 
   for (const record of targets) {
@@ -312,26 +350,42 @@ async function syncNotion(req, env, owner, provider) {
 }
 
 const providers = new WeakMap();
-function getProvider(db) {
-  let pending = providers.get(db);
+function getProvider(db, mode = null, env = {}) {
+  let byMode = providers.get(db);
+  if (!byMode) {
+    byMode = new Map();
+    providers.set(db, byMode);
+  }
+  const key = `${mode ?? "all"}|${env?.SEALED_PROVIDER_URL ?? ""}|${env?.CONNECTED_PROVIDER_URL ?? ""}`;
+  let pending = byMode.get(key);
   if (!pending) {
-    pending = new Provider(d1Driver(db)).init().catch(err => {
-      providers.delete(db);
+    pending = new Provider(d1Driver(db), { mode, env }).init().catch(err => {
+      byMode.delete(key);
       throw err;
     });
-    providers.set(db, pending);
+    byMode.set(key, pending);
   }
   return pending;
 }
 
 export default {
   async fetch(req, env = {}) {
+    let providerMode;
+    try {
+      providerMode = resolveProviderMode(env);
+    } catch (err) {
+      if (err instanceof InvalidProviderModeError) {
+        return jsonResponse({ error: err.message, code: err.code }, 500, NO_STORE);
+      }
+      throw err;
+    }
+
     const url = new URL(req.url);
     const { pathname } = url;
     if (req.method === "GET" && pathname === "/")
-      return landing(url.searchParams.get("lang"), req.headers.get("Accept-Language"));
+      return landing(url.searchParams.get("lang"), req.headers.get("Accept-Language"), env);
     if (req.method === "GET" && pathname === "/health")
-      return Response.json({ status: "ok" });
+      return Response.json(providerMode ? { status: "ok", mode: providerMode } : { status: "ok" });
 
     const ip = clientIpOf(req);
     const now = typeof env?.now === "function" ? env.now() : Date.now();
@@ -409,14 +463,14 @@ export default {
       if (!env?.DB) {
         return withRateLimitHeaders(Response.json({ error: "Storage unavailable" }, { status: 503 }), rl);
       }
-      const provider = await getProvider(env.DB);
-      return withRateLimitHeaders(await syncNotion(req, env, owner, provider), rl);
+      const provider = await getProvider(env.DB, providerMode, env);
+      return withRateLimitHeaders(await syncNotion(req, env, owner, provider, providerMode), rl);
     }
 
     if (!env?.DB) {
       return withRateLimitHeaders(Response.json({ error: "Storage unavailable" }, { status: 503 }), rl);
     }
-    const provider = await getProvider(env.DB);
+    const provider = await getProvider(env.DB, providerMode, env);
     const [_, resource, id] = pathname.split("/");
     const body = req.method === "POST" ? await req.json().catch(() => ({})) : {};
     try {
@@ -438,6 +492,9 @@ export default {
         return withRateLimitHeaders(Response.json(await provider.exportAll(owner)), rl);
       return withRateLimitHeaders(Response.json({ error: "not found" }, { status: 404 }), rl);
     } catch (e) {
+      if (e instanceof ProviderModeError) {
+        return withRateLimitHeaders(Response.json(e.toJSON(), { status: 403 }), rl);
+      }
       return withRateLimitHeaders(Response.json({ error: e.message }, { status: 400 }), rl);
     }
   },

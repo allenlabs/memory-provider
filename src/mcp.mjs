@@ -1,8 +1,12 @@
 // MCP adapter: stdio JSON-RPC exposing AMS operations as tools.
 import { createInterface } from "node:readline";
 import { Provider } from "./store.mjs";
+import { resolveProviderMode } from "./mode.mjs";
 
-const provider = new Provider();
+const provider = new Provider(undefined, {
+  mode: resolveProviderMode(process.env),
+  env: process.env,
+});
 const owner = process.env.AMS_OWNER ?? "local-user";
 const tools = ["add", "search", "get", "forget", "explain"].map(name => ({
   name: `ams_${name}`,

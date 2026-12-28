@@ -6,10 +6,18 @@ compatibility_date = "2026-01-01"
 compatibility_flags = ["nodejs_compat"]
 
 [vars]
+# Provider mode segregation: "sealed" or "connected" (omit for unified local dev).
+# - sealed: allows Sealed profile operations only; rejects Connected (Share/Assist/
+#   connector plaintext) with 403 pointing to https://connected.itnory.allenlabs.org.
+# - connected: allows Connected profile operations only; rejects Sealed with 403
+#   pointing to https://sealed.itnory.allenlabs.org.
+# PROVIDER_MODE = "sealed"
 # Required in production: Allen Labs Auth JWKS endpoint for Bearer JWT verification.
 # Leave unset only for local development (enables dev bearer owner-id fallback).
 AUTH_JWKS_URL = "https://auth.allenlabs.example/.well-known/jwks.json"
-# Optional strict JWT claim checks:
+# Optional strict JWT claim checks. When PROVIDER_MODE is set, the mode is bound
+# into JWT audience verification (e.g. "ams-memory-provider:sealed" or
+# "ams-memory-provider:connected").
 # AUTH_ISSUER = "https://auth.allenlabs.example"
 # AUTH_AUDIENCE = "ams-memory-provider"
 # Per-minute rate limits (defaults shown):

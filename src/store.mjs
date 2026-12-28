@@ -9,6 +9,11 @@ import {
   isValidConnectorGrantee,
   validateConnectorPlaintextGrant,
 } from "./connectors/plaintext.mjs";
+import {
+  resolveProviderMode,
+  assertModeAllowsOperation,
+  assertModeAllowsProfile,
+} from "./mode.mjs";
 
 export class Provider {
   // Hard limits per user, tunable per deployment. maxRecordBytes measures
@@ -16,10 +21,14 @@ export class Provider {
   constructor(driver = new MemoryDriver(), {
     maxRecordsPerUser = 10000,
     maxRecordBytes = 256 * 1024,
+    mode = null,
+    env = {},
   } = {}) {
     this.db = driver;
     this.maxRecordsPerUser = maxRecordsPerUser;
     this.maxRecordBytes = maxRecordBytes;
+    this.mode = resolveProviderMode(mode ?? env);
+    this.modeEnv = env;
   }
   async init() { await this.db.init(); return this; }
 
@@ -46,6 +55,7 @@ export class Provider {
   }
 
   async createGrant(owner, input = {}) {
+    assertModeAllowsOperation(this.mode, "connected", "grant creation", this.modeEnv);
     const { kind, grantee, scope, expires_at = null } = input ?? {};
     if (!["share", "assist", "training", "connector_plaintext"].includes(kind))
       throw new Error("kind must be share, assist, training, or connector_plaintext");
@@ -75,6 +85,7 @@ export class Provider {
   }
 
   async revokeGrant(owner, id) {
+    assertModeAllowsOperation(this.mode, "connected", "grant revocation", this.modeEnv);
     const g = await this.db.getGrant(id);
     if (!g || g.owner !== owner) throw new Error("grant not found");
     g.revoked = true;
@@ -83,7 +94,8 @@ export class Provider {
   }
 
   async add(owner, { profile = "sealed", content = null, ciphertext = null,
-               type = "fact", provenance, derived_from = [] }) {
+               type = "fact", provenance, derived_from = [] } = {}) {
+    assertModeAllowsProfile(this.mode, profile, this.modeEnv, `${profile} record write`);
     if (!provenance?.source) throw new Error("provenance.source required");
     if (profile === "sealed" || profile === "share") {
       if (content) throw new Error(`${profile} rejects plaintext`);
@@ -104,9 +116,15 @@ export class Provider {
   }
 
   async get(owner, id, asGrantee = null) {
+    if (asGrantee) {
+      assertModeAllowsOperation(this.mode, "connected", "share grant read", this.modeEnv);
+    }
     const rec = await this.db.getRecord(id);
     if (!rec || rec.status === "forgotten") return null;
-    if (rec.owner === owner) return rec;
+    if (rec.owner === owner) {
+      assertModeAllowsProfile(this.mode, rec.profile, this.modeEnv, `${rec.profile} record read`);
+      return rec;
+    }
     if (asGrantee && rec.profile === "share" &&
         (await this.#activeGrant(rec.owner, "share", id))?.grantee === asGrantee) {
       await this.db.addExposure({ record_id: id, kind: "share-read",
@@ -117,6 +135,7 @@ export class Provider {
   }
 
   async search(owner, query) {
+    assertModeAllowsOperation(this.mode, "connected", "assist plaintext search", this.modeEnv);
     // Sealed/share records are ciphertext: server search covers assist
     // plaintext only. Client-side search handles the blind profiles.
     const q = query.toLowerCase();
@@ -126,11 +145,15 @@ export class Provider {
   }
 
   async update(owner, id, patch) {
+    if (patch?.profile !== undefined) {
+      assertModeAllowsProfile(this.mode, patch.profile, this.modeEnv, `${patch.profile} record update`);
+    }
     const prev = await this.get(owner, id);
     if (!prev) throw new Error("record not found");
     const rec = { ...prev, ...patch, id: randomUUID(),
       supersedes: prev.id, status: "active",
       created_at: new Date().toISOString() };
+    assertModeAllowsProfile(this.mode, rec.profile, this.modeEnv, `${rec.profile} record update`);
     if ((rec.profile === "sealed" || rec.profile === "share") && rec.content)
       throw new Error(`${rec.profile} rejects plaintext`);
     // Validate before any write: a rejected update must leave the
@@ -145,6 +168,10 @@ export class Provider {
   async forget(owner, id) {
     const all = await this.db.listRecords(owner);
     const byId = new Map(all.map(r => [r.id, r]));
+    const target = byId.get(id);
+    if (target && target.status !== "forgotten") {
+      assertModeAllowsProfile(this.mode, target.profile, this.modeEnv, `${target.profile} record forget`);
+    }
     const removed = [], queue = [id];
     while (queue.length) {
       const cur = queue.shift();
@@ -162,6 +189,9 @@ export class Provider {
 
   async explain(owner, id) {
     const chain = [], seen = new Set(); let cur = await this.db.getRecord(id);
+    if (cur && cur.owner === owner) {
+      assertModeAllowsProfile(this.mode, cur.profile, this.modeEnv, `${cur.profile} record explain`);
+    }
     while (cur && cur.owner === owner && !seen.has(cur.id)) {
       seen.add(cur.id);
       chain.push({ id: cur.id, profile: cur.profile, status: cur.status,
@@ -193,6 +223,17 @@ export class Provider {
     if (spec_version !== "0.1" || !Array.isArray(records) ||
         !Array.isArray(grants) || !Array.isArray(loss_report))
       throw new Error("invalid or unsupported export bundle");
+
+    if (this.mode) {
+      for (const r of records) {
+        if (r && typeof r === "object") {
+          assertModeAllowsProfile(this.mode, r.profile, this.modeEnv, `${r.profile} record import`);
+        }
+      }
+      if (grants.length > 0) {
+        assertModeAllowsOperation(this.mode, "connected", "grant import", this.modeEnv);
+      }
+    }
 
     const report = [...loss_report];
     const result = { imported_records: 0, imported_grants: 0, loss_report: report };

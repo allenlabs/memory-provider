@@ -2,6 +2,11 @@ import { createServer } from "node:http";
 import { Provider } from "./store.mjs";
 import { authenticateRequest } from "./auth.mjs";
 import {
+  resolveProviderMode,
+  ProviderModeError,
+  InvalidProviderModeError,
+} from "./mode.mjs";
+import {
   MemoryRateLimiter,
   clientIpOf,
   parsePositiveInt,
@@ -19,13 +24,35 @@ const send = (res, code, body, extraHeaders = {}) => {
 // Labs JWKS endpoint and the owner id is extracted from `sub`. When unset,
 // the raw Bearer token is accepted as the owner id for local development only.
 export function createAppServer({
-  provider = new Provider(),
+  provider,
   env = process.env,
   rateLimiter = new MemoryRateLimiter(),
   fetch: fetchImpl,
   now = () => Date.now(),
 } = {}) {
+  let defaultProvider = provider ?? null;
   return createServer(async (req, res) => {
+    let providerMode;
+    try {
+      providerMode = resolveProviderMode(env);
+    } catch (err) {
+      if (err instanceof InvalidProviderModeError) {
+        return send(res, 500, { error: err.message, code: err.code }, { "cache-control": "no-store" });
+      }
+      throw err;
+    }
+    if (!defaultProvider) {
+      defaultProvider = new Provider(undefined, { mode: providerMode, env });
+    }
+    const activeProvider = defaultProvider.mode === providerMode
+      ? defaultProvider
+      : new Provider(defaultProvider.db, {
+          maxRecordsPerUser: defaultProvider.maxRecordsPerUser,
+          maxRecordBytes: defaultProvider.maxRecordBytes,
+          mode: providerMode,
+          env,
+        });
+
     const currentNow = now();
     const auth = await authenticateRequest(req, env, {
       ...(fetchImpl ? { fetch: fetchImpl } : {}),
@@ -61,25 +88,30 @@ export function createAppServer({
     const [_, resource, id] = req.url.split("/");
     try {
       if (req.method === "POST" && resource === "import")
-        return send(res, 200, await provider.importAll(owner, body), rlHeaders);
+        return send(res, 200, await activeProvider.importAll(owner, body), rlHeaders);
       if (req.method === "POST" && resource === "records")
-        return send(res, 201, await provider.add(owner, body), rlHeaders);
+        return send(res, 201, await activeProvider.add(owner, body), rlHeaders);
       if (req.method === "GET" && resource === "records" && id)
-        return send(res, 200, await provider.get(owner, id, req.headers["x-grantee"]), rlHeaders);
+        return send(res, 200, await activeProvider.get(owner, id, req.headers["x-grantee"]), rlHeaders);
       if (req.method === "POST" && resource === "search")
-        return send(res, 200, await provider.search(owner, body.query ?? ""), rlHeaders);
+        return send(res, 200, await activeProvider.search(owner, body.query ?? ""), rlHeaders);
       if (req.method === "POST" && resource === "grants")
-        return send(res, 201, await provider.createGrant(owner, body), rlHeaders);
+        return send(res, 201, await activeProvider.createGrant(owner, body), rlHeaders);
       if (req.method === "DELETE" && resource === "grants")
-        return send(res, 200, await provider.revokeGrant(owner, id), rlHeaders);
+        return send(res, 200, await activeProvider.revokeGrant(owner, id), rlHeaders);
       if (req.method === "DELETE" && resource === "records")
-        return send(res, 200, await provider.forget(owner, id), rlHeaders);
+        return send(res, 200, await activeProvider.forget(owner, id), rlHeaders);
       if (req.method === "GET" && resource === "explain")
-        return send(res, 200, await provider.explain(owner, id), rlHeaders);
+        return send(res, 200, await activeProvider.explain(owner, id), rlHeaders);
       if (req.method === "GET" && resource === "export")
-        return send(res, 200, await provider.exportAll(owner), rlHeaders);
+        return send(res, 200, await activeProvider.exportAll(owner), rlHeaders);
       return send(res, 404, { error: "not found" }, rlHeaders);
-    } catch (e) { return send(res, 400, { error: e.message }, rlHeaders); }
+    } catch (e) {
+      if (e instanceof ProviderModeError) {
+        return send(res, 403, e.toJSON(), rlHeaders);
+      }
+      return send(res, 400, { error: e.message }, rlHeaders);
+    }
   });
 }
 

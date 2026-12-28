@@ -61,6 +61,29 @@ was taken. Use the latest export when migrating.
 
 ## Authentication and security controls
 
+### Provider mode segregation (`PROVIDER_MODE`)
+
+Set `PROVIDER_MODE` to `"sealed"` or `"connected"` to segregate Sealed
+and Connected deployments (leave unset for unified local development):
+
+- **`PROVIDER_MODE=sealed`**: accepts Sealed profile operations only
+  (ciphertext storage, export/import of sealed records, ciphertext-only
+  connector sync). Connected operations (Share/Assist records, grants
+  including `connector_plaintext`, server-side `/search`, `x-grantee`
+  reads, and connector plaintext sync) fail with `403` and direct the
+  caller to `https://connected.itnory.allenlabs.org`.
+- **`PROVIDER_MODE=connected`**: accepts Connected profile operations
+  (Share, Assist, grants, `/search`, connector plaintext sync) only.
+  Sealed operations fail with `403` and direct the caller to
+  `https://sealed.itnory.allenlabs.org`.
+- **Mode-bound JWT audience (`AUTH_AUDIENCE`)**: when `PROVIDER_MODE`
+  is set alongside `AUTH_JWKS_URL`, the mode is enforced in JWT `aud`
+  verification (e.g., `AUTH_AUDIENCE="ams-memory-provider"` requires
+  `aud` to include `"ams-memory-provider:sealed"` or
+  `"ams-memory-provider:connected"`, or an already mode-qualified
+  audience such as `"https://sealed.itnory.allenlabs.org"`), preventing
+  cross-mode token replay.
+
 ### Production JWT verification (Allen Labs Auth)
 
 Set `AUTH_JWKS_URL` (Worker env var or `process.env.AUTH_JWKS_URL` in
