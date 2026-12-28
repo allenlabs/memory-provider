@@ -10,6 +10,8 @@ import {
   resolveProviderMode,
   ProviderModeError,
   InvalidProviderModeError,
+  createPortalModeError,
+  isDataApiPath,
   assertModeAllowsOperation,
   assertModeAllowsProfile,
 } from "../../src/mode.mjs";
@@ -418,6 +420,22 @@ export default {
       const rl = await checkRateLimit(limitOpts(rateLimitKey("api", ip, null), apiLimit));
       if (!rl.allowed) return rateLimitResponse(rl);
       return withRateLimitHeaders(await handleRedeem(req, env), rl);
+    }
+
+    // Main portal mode: serves mode selection landing and waitlist only.
+    // Data and connector APIs return 403 with mode-selection guidance.
+    if (providerMode === "portal") {
+      const isConnectTest = req.method === "POST" && isConnectTestPath(pathname);
+      const rl = await checkRateLimit(limitOpts(
+        rateLimitKey(isConnectTest ? `connect_test:${pathname}` : "api", ip, null),
+        isConnectTest ? connectTestLimit : apiLimit,
+      ));
+      if (!rl.allowed) return rateLimitResponse(rl);
+      if (isDataApiPath(pathname)) {
+        const err = createPortalModeError(`${req.method} ${pathname}`, env);
+        return withRateLimitHeaders(jsonResponse(err.toJSON(), 403, NO_STORE), rl);
+      }
+      return withRateLimitHeaders(jsonResponse({ error: "not found" }, 404, NO_STORE), rl);
     }
 
     // Public EdgeEver test relay: always rate-limited strictly by IP so

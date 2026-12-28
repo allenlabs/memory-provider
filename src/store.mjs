@@ -11,6 +11,7 @@ import {
 } from "./connectors/plaintext.mjs";
 import {
   resolveProviderMode,
+  assertNotPortalMode,
   assertModeAllowsOperation,
   assertModeAllowsProfile,
 } from "./mode.mjs";
@@ -95,6 +96,7 @@ export class Provider {
 
   async add(owner, { profile = "sealed", content = null, ciphertext = null,
                type = "fact", provenance, derived_from = [] } = {}) {
+    assertNotPortalMode(this.mode, "record write", this.modeEnv);
     assertModeAllowsProfile(this.mode, profile, this.modeEnv, `${profile} record write`);
     if (!provenance?.source) throw new Error("provenance.source required");
     if (profile === "sealed" || profile === "share") {
@@ -116,6 +118,7 @@ export class Provider {
   }
 
   async get(owner, id, asGrantee = null) {
+    assertNotPortalMode(this.mode, "record read", this.modeEnv);
     if (asGrantee) {
       assertModeAllowsOperation(this.mode, "connected", "share grant read", this.modeEnv);
     }
@@ -145,6 +148,7 @@ export class Provider {
   }
 
   async update(owner, id, patch) {
+    assertNotPortalMode(this.mode, "record update", this.modeEnv);
     if (patch?.profile !== undefined) {
       assertModeAllowsProfile(this.mode, patch.profile, this.modeEnv, `${patch.profile} record update`);
     }
@@ -166,6 +170,7 @@ export class Provider {
   }
 
   async forget(owner, id) {
+    assertNotPortalMode(this.mode, "record forget", this.modeEnv);
     const all = await this.db.listRecords(owner);
     const byId = new Map(all.map(r => [r.id, r]));
     const target = byId.get(id);
@@ -188,6 +193,7 @@ export class Provider {
   }
 
   async explain(owner, id) {
+    assertNotPortalMode(this.mode, "record explain", this.modeEnv);
     const chain = [], seen = new Set(); let cur = await this.db.getRecord(id);
     if (cur && cur.owner === owner) {
       assertModeAllowsProfile(this.mode, cur.profile, this.modeEnv, `${cur.profile} record explain`);
@@ -202,6 +208,7 @@ export class Provider {
   }
 
   async exportAll(owner) {
+    assertNotPortalMode(this.mode, "export", this.modeEnv);
     const records = [], grants = [], loss_report = [];
     for (const r of await this.db.listRecords(owner)) {
       if (r.status === "forgotten")
@@ -219,6 +226,7 @@ export class Provider {
   async import(owner, bundle) { return this.importAll(owner, bundle); }
 
   async importAll(owner, bundle) {
+    assertNotPortalMode(this.mode, "import", this.modeEnv);
     const { spec_version, records, grants = [], loss_report = [] } = bundle ?? {};
     if (spec_version !== "0.1" || !Array.isArray(records) ||
         !Array.isArray(grants) || !Array.isArray(loss_report))

@@ -2,10 +2,12 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { webcrypto } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
+import vm from "node:vm";
 import worker from "../deploy/cloudflare/worker.mjs";
 import { createAppServer } from "../src/server.mjs";
 import { Provider } from "../src/store.mjs";
 import { d1Driver } from "../src/drivers/d1.mjs";
+import { handleConnectRoutes } from "../src/connect-routes.mjs";
 import {
   authenticateRequest,
   verifyJwt,
@@ -17,7 +19,9 @@ import {
   ProviderModeError,
   InvalidProviderModeError,
   resolveProviderMode,
+  otherProviderMode,
   providerModeUrl,
+  isDataApiPath,
 } from "../src/mode.mjs";
 
 const { subtle } = webcrypto;
@@ -94,6 +98,11 @@ test("resolveProviderMode normalizes sealed/connected, accepts unset, and fails 
   assert.equal(resolveProviderMode("sealed"), "sealed");
   assert.equal(resolveProviderMode("SEALED"), "sealed");
   assert.equal(resolveProviderMode({ PROVIDER_MODE: "  Connected " }), "connected");
+  assert.equal(resolveProviderMode("portal"), "portal");
+  assert.equal(resolveProviderMode({ PROVIDER_MODE: "  PORTAL " }), "portal");
+  assert.equal(otherProviderMode("sealed"), "connected");
+  assert.equal(otherProviderMode("connected"), "sealed");
+  assert.equal(otherProviderMode("portal"), null);
 
   for (const bad of ["hybrid", "all", "both", "seald", 123, true]) {
     assert.throws(
@@ -104,15 +113,36 @@ test("resolveProviderMode normalizes sealed/connected, accepts unset, and fails 
 
   assert.equal(providerModeUrl("sealed"), "https://sealed.itnory.allenlabs.org");
   assert.equal(providerModeUrl("connected"), "https://connected.itnory.allenlabs.org");
+  assert.equal(providerModeUrl("portal"), "https://itnory.allenlabs.org");
   assert.equal(
     providerModeUrl("connected", { CONNECTED_PROVIDER_URL: "https://custom.connected.example/" }),
     "https://custom.connected.example",
+  );
+  assert.equal(
+    providerModeUrl("portal", { PORTAL_PROVIDER_URL: "https://portal.custom.example/" }),
+    "https://portal.custom.example",
   );
   // Unsafe URL schemes fall back to defaults.
   assert.equal(
     providerModeUrl("connected", { CONNECTED_PROVIDER_URL: "javascript:alert(1)" }),
     DEFAULT_MODE_URLS.connected,
   );
+  assert.equal(
+    providerModeUrl("portal", { PORTAL_PROVIDER_URL: "javascript:alert(1)" }),
+    DEFAULT_MODE_URLS.portal,
+  );
+
+  for (const p of [
+    "/records", "/records/r1", "/search", "/grants", "/grants/g1",
+    "/import", "/export", "/explain/r1",
+    "/api/sync/notion", "/api/sync/edgeever",
+    "/api/connect/notion/test", "/api/connect/edgeever/test",
+  ]) {
+    assert.equal(isDataApiPath(p), true, `expected data API path: ${p}`);
+  }
+  for (const p of ["/", "/health", "/api/waitlist", "/api/admin/waitlist", "/api/invites/redeem", "/unknown"]) {
+    assert.equal(isDataApiPath(p), false, `expected non-data path: ${p}`);
+  }
 });
 
 // =========================================================================
@@ -695,6 +725,11 @@ test("resolveExpectedAudience binds PROVIDER_MODE into AUTH_AUDIENCE and rejects
   // Unset AUTH_AUDIENCE with active PROVIDER_MODE still binds a mode-scoped default
   assert.equal(resolveExpectedAudience({ PROVIDER_MODE: "sealed" }), "itnory:sealed");
   assert.equal(resolveExpectedAudience({ PROVIDER_MODE: "connected" }), "itnory:connected");
+  assert.equal(resolveExpectedAudience({ PROVIDER_MODE: "portal" }), "itnory:portal");
+  assert.equal(
+    resolveExpectedAudience({ AUTH_AUDIENCE: "ams-memory-provider", PROVIDER_MODE: "portal" }),
+    "ams-memory-provider:portal",
+  );
 
   // Conflicting AUTH_AUDIENCE vs PROVIDER_MODE fails closed
   assert.throws(
@@ -703,6 +738,18 @@ test("resolveExpectedAudience binds PROVIDER_MODE into AUTH_AUDIENCE and rejects
   );
   assert.throws(
     () => resolveExpectedAudience({ AUTH_AUDIENCE: "https://sealed.itnory.allenlabs.org", PROVIDER_MODE: "connected" }),
+    err => err instanceof AuthError && err.status === 503,
+  );
+  assert.throws(
+    () => resolveExpectedAudience({ AUTH_AUDIENCE: "ams-memory-provider:sealed", PROVIDER_MODE: "portal" }),
+    err => err instanceof AuthError && err.status === 503,
+  );
+  assert.throws(
+    () => resolveExpectedAudience({ AUTH_AUDIENCE: "ams-memory-provider:connected", PROVIDER_MODE: "portal" }),
+    err => err instanceof AuthError && err.status === 503,
+  );
+  assert.throws(
+    () => resolveExpectedAudience({ AUTH_AUDIENCE: "ams-memory-provider:portal", PROVIDER_MODE: "sealed" }),
     err => err instanceof AuthError && err.status === 503,
   );
 });
@@ -859,7 +906,7 @@ test("JWT verification enforces mode-bound audience and blocks cross-mode token 
 // =========================================================================
 
 test("landing page displays current mode and links to the other mode in KO and EN", async () => {
-  // Sealed mode: shows Sealed as current mode and links to connected.itnory.allenlabs.org
+  // Sealed mode: shows Sealed as current mode, links to connected mode, and has back-to-main-portal link
   for (const [lang, expected] of [
     ["ko", [
       'data-mode="sealed"',
@@ -868,6 +915,10 @@ test("landing page displays current mode and links to the other mode in KO and E
       'href="https://connected.itnory.allenlabs.org"',
       "Connected 모드로 이동",
       "connected.itnory.allenlabs.org",
+      'id="portal-home-link"',
+      'href="https://itnory.allenlabs.org"',
+      "메인으로 돌아가기",
+      "itnory.allenlabs.org",
     ]],
     ["en", [
       'data-mode="sealed"',
@@ -876,6 +927,10 @@ test("landing page displays current mode and links to the other mode in KO and E
       'href="https://connected.itnory.allenlabs.org"',
       "Switch to Connected mode",
       "connected.itnory.allenlabs.org",
+      'id="portal-home-link"',
+      'href="https://itnory.allenlabs.org"',
+      "Back to main portal",
+      "itnory.allenlabs.org",
     ]],
   ]) {
     const res = await workerReq(`/?lang=${lang}`, {}, { PROVIDER_MODE: "sealed" });
@@ -888,7 +943,7 @@ test("landing page displays current mode and links to the other mode in KO and E
     assert.ok(!html.includes('href="https://sealed.itnory.allenlabs.org"'), `sealed/${lang}: should link to connected, not sealed`);
   }
 
-  // Connected mode: shows Connected as current mode and links to sealed.itnory.allenlabs.org
+  // Connected mode: shows Connected as current mode, links to sealed mode, and has back-to-main-portal link
   for (const [lang, expected] of [
     ["ko", [
       'data-mode="connected"',
@@ -897,6 +952,10 @@ test("landing page displays current mode and links to the other mode in KO and E
       'href="https://sealed.itnory.allenlabs.org"',
       "Sealed 모드로 이동",
       "sealed.itnory.allenlabs.org",
+      'id="portal-home-link"',
+      'href="https://itnory.allenlabs.org"',
+      "메인으로 돌아가기",
+      "itnory.allenlabs.org",
     ]],
     ["en", [
       'data-mode="connected"',
@@ -905,6 +964,10 @@ test("landing page displays current mode and links to the other mode in KO and E
       'href="https://sealed.itnory.allenlabs.org"',
       "Switch to Sealed mode",
       "sealed.itnory.allenlabs.org",
+      'id="portal-home-link"',
+      'href="https://itnory.allenlabs.org"',
+      "Back to main portal",
+      "itnory.allenlabs.org",
     ]],
   ]) {
     const res = await workerReq(`/?lang=${lang}`, {}, { PROVIDER_MODE: "connected" });
@@ -915,6 +978,17 @@ test("landing page displays current mode and links to the other mode in KO and E
       assert.ok(html.includes(term), `connected/${lang}: missing ${term}`);
     }
     assert.ok(!html.includes('href="https://connected.itnory.allenlabs.org"'), `connected/${lang}: should link to sealed, not connected`);
+  }
+
+  // Custom PORTAL_PROVIDER_URL override appears in sealed/connected back-to-main link
+  for (const mode of ["sealed", "connected"]) {
+    const res = await workerReq("/?lang=en", {}, {
+      PROVIDER_MODE: mode,
+      PORTAL_PROVIDER_URL: "https://portal.custom.test/",
+    });
+    const html = await res.text();
+    assert.ok(html.includes('href="https://portal.custom.test"'), `${mode}: custom portal URL missing`);
+    assert.ok(html.includes("portal.custom.test"), `${mode}: custom portal host missing`);
   }
 
   // Unified mode (unset): shows both mode links in KO and EN
@@ -928,5 +1002,331 @@ test("landing page displays current mode and links to the other mode in KO and E
     assert.ok(html.includes(label));
     assert.ok(html.includes('href="https://sealed.itnory.allenlabs.org"'));
     assert.ok(html.includes('href="https://connected.itnory.allenlabs.org"'));
+  }
+});
+
+// =========================================================================
+// 7. Main portal mode (PROVIDER_MODE=portal)
+// =========================================================================
+
+test("Provider(mode=portal) rejects all data operations with 403 and mode selection guidance", async () => {
+  const p = await new Provider(undefined, { mode: "portal" }).init();
+
+  const assertPortalBlocked = async (fn, label) => {
+    await assert.rejects(
+      fn,
+      err => {
+        assert.ok(err instanceof ProviderModeError, label);
+        assert.equal(err.status, 403, label);
+        assert.equal(err.code, "portal_mode_required", label);
+        assert.equal(err.providerMode, "portal", label);
+        const json = err.toJSON();
+        assert.equal(json.code, "portal_mode_required", label);
+        assert.equal(json.provider_mode, "portal", label);
+        assert.equal(json.portal_url, "https://itnory.allenlabs.org", label);
+        assert.equal(json.modes.sealed.url, "https://sealed.itnory.allenlabs.org", label);
+        assert.equal(json.modes.connected.url, "https://connected.itnory.allenlabs.org", label);
+        assert.match(json.error, /sealed\.itnory\.allenlabs\.org/, label);
+        assert.match(json.error, /connected\.itnory\.allenlabs\.org/, label);
+        return true;
+      },
+      label,
+    );
+  };
+
+  await assertPortalBlocked(
+    () => p.add("alice", { profile: "sealed", ciphertext: "enc", provenance: { source: "t" } }),
+    "add",
+  );
+  await assertPortalBlocked(() => p.get("alice", "r1"), "get");
+  await assertPortalBlocked(() => p.update("alice", "r1", { ciphertext: "enc2" }), "update");
+  await assertPortalBlocked(() => p.forget("alice", "r1"), "forget");
+  await assertPortalBlocked(() => p.search("alice", "hello"), "search");
+  await assertPortalBlocked(() => p.explain("alice", "r1"), "explain");
+  await assertPortalBlocked(() => p.createGrant("alice", { kind: "assist", grantee: "ai" }), "createGrant");
+  await assertPortalBlocked(() => p.revokeGrant("alice", "g1"), "revokeGrant");
+  await assertPortalBlocked(() => p.exportAll("alice"), "exportAll");
+  await assertPortalBlocked(
+    () => p.importAll("alice", { spec_version: "0.1", records: [], grants: [], loss_report: [] }),
+    "importAll",
+  );
+});
+
+test("Worker in PROVIDER_MODE=portal serves landing/health/waitlist and rejects all data APIs with 403", async t => {
+  const db = new DatabaseSync(":memory:");
+  t.after(() => db.close());
+  const DB = d1(db);
+
+  let upstreamCalls = 0;
+  const mockFetch = async () => {
+    upstreamCalls++;
+    return Response.json({ ok: true });
+  };
+  const env = { DB, PROVIDER_MODE: "portal", fetch: mockFetch };
+
+  // /health reports portal mode
+  assert.deepEqual(await (await workerReq("/health", {}, env)).json(), {
+    status: "ok",
+    mode: "portal",
+  });
+
+  // Waitlist signup continues working in portal mode
+  const wlRes = await workerReq("/api/waitlist", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ email: "portal-user@example.org" }),
+  }, env);
+  assert.equal(wlRes.status, 200);
+  assert.deepEqual(await wlRes.json(), { ok: true });
+  const rows = db.prepare("SELECT email FROM itnory_waitlist").all();
+  assert.deepEqual(rows.map(r => r.email), ["portal-user@example.org"]);
+
+  const auth = { authorization: "Bearer alice", "content-type": "application/json" };
+  const blockedRequests = [
+    ["POST /records (with auth)", "/records", {
+      method: "POST", headers: auth,
+      body: JSON.stringify({ profile: "sealed", ciphertext: "enc", provenance: { source: "app" } }),
+    }],
+    ["POST /records (without auth)", "/records", {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ profile: "sealed", ciphertext: "enc", provenance: { source: "app" } }),
+    }],
+    ["GET /records/:id", "/records/r-1", { method: "GET", headers: auth }],
+    ["DELETE /records/:id", "/records/r-1", { method: "DELETE", headers: auth }],
+    ["POST /search", "/search", { method: "POST", headers: auth, body: JSON.stringify({ query: "hi" }) }],
+    ["POST /grants", "/grants", {
+      method: "POST", headers: auth,
+      body: JSON.stringify({ kind: "assist", grantee: "ai", scope: "all" }),
+    }],
+    ["DELETE /grants/:id", "/grants/g-1", { method: "DELETE", headers: auth }],
+    ["POST /import", "/import", {
+      method: "POST", headers: auth,
+      body: JSON.stringify({ spec_version: "0.1", records: [], grants: [], loss_report: [] }),
+    }],
+    ["GET /export", "/export", { method: "GET", headers: auth }],
+    ["POST /api/sync/notion", "/api/sync/notion", {
+      method: "POST", headers: auth,
+      body: JSON.stringify({ token: "ntn_ok", database_id: "db-1" }),
+    }],
+    ["POST /api/sync/edgeever", "/api/sync/edgeever", {
+      method: "POST", headers: auth,
+      body: JSON.stringify({ base_url: "https://ee.example.test", token: "ee-tok" }),
+    }],
+    ["POST /api/connect/notion/test", "/api/connect/notion/test", {
+      method: "POST", headers: auth,
+      body: JSON.stringify({ token: "ntn_ok" }),
+    }],
+    ["POST /api/connect/edgeever/test (public relay)", "/api/connect/edgeever/test", {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ base_url: "https://ee.example.test", token: "ee-tok" }),
+    }],
+  ];
+
+  for (const [label, path, init] of blockedRequests) {
+    const res = await workerReq(path, init, env);
+    assert.equal(res.status, 403, `${label}: expected 403`);
+    assert.equal(res.headers.get("cache-control"), "no-store", label);
+    const body = await res.json();
+    assert.equal(body.code, "portal_mode_required", label);
+    assert.equal(body.provider_mode, "portal", label);
+    assert.equal(body.portal_url, "https://itnory.allenlabs.org", label);
+    assert.equal(body.modes.sealed.url, "https://sealed.itnory.allenlabs.org", label);
+    assert.equal(body.modes.connected.url, "https://connected.itnory.allenlabs.org", label);
+    assert.match(body.error, /portal mode/i, label);
+    assert.match(body.error, /sealed\.itnory\.allenlabs\.org/, label);
+    assert.match(body.error, /connected\.itnory\.allenlabs\.org/, label);
+  }
+
+  // Zero upstream calls made for connector routes in portal mode
+  assert.equal(upstreamCalls, 0);
+
+  // Unknown non-data routes return 404
+  const notFound = await workerReq("/nonexistent", { method: "GET" }, env);
+  assert.equal(notFound.status, 404);
+
+  // Direct handleConnectRoutes also returns 403 in portal mode without calling upstream
+  for (const path of ["/api/connect/edgeever/test", "/api/sync/edgeever"]) {
+    const directRes = await handleConnectRoutes(
+      new Request(`https://example.org${path}`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ base_url: "https://ee.example.test", token: "ee-tok" }),
+      }),
+      env,
+      { owner: "alice", makeDriver: () => d1Driver(DB), fetch: mockFetch },
+    );
+    assert.equal(directRes.status, 403, `direct ${path}`);
+    assert.equal((await directRes.json()).code, "portal_mode_required");
+  }
+  assert.equal(upstreamCalls, 0);
+});
+
+test("Node HTTP server in PROVIDER_MODE=portal rejects data APIs with 403 and mode selection guidance", async t => {
+  const portalServer = createAppServer({ env: { PROVIDER_MODE: "portal" } });
+  await new Promise(resolve => portalServer.listen(0, "127.0.0.1", resolve));
+  t.after(() => new Promise(resolve => {
+    portalServer.close(resolve);
+    portalServer.closeAllConnections();
+  }));
+
+  const base = `http://127.0.0.1:${portalServer.address().port}`;
+  const headers = { authorization: "Bearer alice", "content-type": "application/json" };
+
+  for (const [label, path, init] of [
+    ["POST /records", "/records", {
+      method: "POST", headers,
+      body: JSON.stringify({ profile: "sealed", ciphertext: "c1", provenance: { source: "node" } }),
+    }],
+    ["GET /records/:id", "/records/r-1", { method: "GET", headers }],
+    ["DELETE /records/:id", "/records/r-1", { method: "DELETE", headers }],
+    ["POST /search", "/search", { method: "POST", headers, body: JSON.stringify({ query: "hi" }) }],
+    ["POST /grants", "/grants", { method: "POST", headers, body: JSON.stringify({ kind: "assist", grantee: "ai" }) }],
+    ["DELETE /grants/:id", "/grants/g-1", { method: "DELETE", headers }],
+    ["GET /explain/:id", "/explain/r-1", { method: "GET", headers }],
+    ["GET /export", "/export", { method: "GET", headers }],
+    ["POST /import", "/import", {
+      method: "POST", headers,
+      body: JSON.stringify({ spec_version: "0.1", records: [], grants: [], loss_report: [] }),
+    }],
+  ]) {
+    const res = await fetch(`${base}${path}`, init);
+    assert.equal(res.status, 403, label);
+    const body = await res.json();
+    assert.equal(body.code, "portal_mode_required", label);
+    assert.equal(body.provider_mode, "portal", label);
+    assert.equal(body.modes.sealed.url, "https://sealed.itnory.allenlabs.org", label);
+    assert.equal(body.modes.connected.url, "https://connected.itnory.allenlabs.org", label);
+  }
+
+  const nf = await fetch(`${base}/unknown`, { method: "GET" });
+  assert.equal(nf.status, 404);
+});
+
+test("Portal landing renders Sealed/Connected selection page with guarantee scope, subdomain links, and waitlist form in KO and EN", async () => {
+  for (const [path, acceptLang, lang, expected] of [
+    ["/?lang=ko", "", "ko", [
+      '<html lang="ko">',
+      'data-mode="portal"',
+      "메인 포털",
+      'id="mode-card-sealed"',
+      'id="mode-card-connected"',
+      "암호문 전용",
+      "공유 · Assist · 커넥터",
+      "보장 범위",
+      "내 기기에서 암호화해요",
+      "Itnory 운영자도 내용을 읽을 수 없어요",
+      "Itnory Provider(서버·DB·운영자)는 평문이나 복호화 키를 절대 보지 못해요",
+      "Notion, EdgeEver, Obsidian",
+      "명시적으로 발급한 grant",
+      'id="portal-sealed-link"',
+      'href="https://sealed.itnory.allenlabs.org"',
+      "Sealed 모드로 이동 (sealed.itnory.allenlabs.org)",
+      'id="portal-connected-link"',
+      'href="https://connected.itnory.allenlabs.org"',
+      "Connected 모드로 이동 (connected.itnory.allenlabs.org)",
+      'id="waitlist-form"',
+      'action="/api/waitlist"',
+      "대기 명단에 등록하기",
+      "베타 기간에는 두 요금제 모두 무료예요",
+      'href="?lang=ko"',
+      'href="?lang=en"',
+      'aria-current="true">KO</a>',
+    ]],
+    ["/?lang=en", "", "en", [
+      '<html lang="en">',
+      'data-mode="portal"',
+      "Main portal",
+      'id="mode-card-sealed"',
+      'id="mode-card-connected"',
+      "Ciphertext only",
+      "Share · Assist · Connectors",
+      "Guarantee scope",
+      "Your device encrypts each memory",
+      "even our operators can’t read it",
+      "never sees plaintext or decryption keys",
+      "Notion, EdgeEver, or Obsidian",
+      "explicit user grants with exposure logging",
+      'id="portal-sealed-link"',
+      'href="https://sealed.itnory.allenlabs.org"',
+      "Open Sealed mode (sealed.itnory.allenlabs.org)",
+      'id="portal-connected-link"',
+      'href="https://connected.itnory.allenlabs.org"',
+      "Open Connected mode (connected.itnory.allenlabs.org)",
+      'id="waitlist-form"',
+      'action="/api/waitlist"',
+      "Join the waitlist",
+      "Both plans are free during beta",
+      'href="?lang=ko"',
+      'href="?lang=en"',
+      'aria-current="true">EN</a>',
+    ]],
+    ["/", "ko-KR,en;q=0.8", "ko", ['<html lang="ko">', 'data-mode="portal"', "보장 범위"]],
+    ["/", "", "en", ['<html lang="en">', 'data-mode="portal"', "Guarantee scope"]],
+  ]) {
+    const res = await workerReq(
+      path,
+      acceptLang ? { headers: { "Accept-Language": acceptLang } } : {},
+      { PROVIDER_MODE: "portal" },
+    );
+    assert.equal(res.status, 200, `${path} (${lang})`);
+    assert.match(res.headers.get("content-type"), /text\/html/);
+    assert.equal(res.headers.get("content-language"), lang);
+    assert.equal(res.headers.get("vary"), "Accept-Language");
+    const html = await res.text();
+    for (const term of expected) {
+      assert.ok(html.includes(term), `portal/${lang}: missing ${term}`);
+    }
+    // Portal page must not embed connector data sync forms
+    assert.ok(!html.includes('id="notion-form"'), `portal/${lang}: should not include notion form`);
+    assert.ok(!html.includes('id="edgeever-form"'), `portal/${lang}: should not include edgeever form`);
+  }
+
+  // Portal waitlist inline script works in both KO and EN
+  for (const [lang, expectedSuccess, expectedInvalid] of [
+    ["ko", "대기 명단에 등록됐어요", "이메일 주소를 확인해 주세요"],
+    ["en", "You’re on the waitlist", "Please check your email address"],
+  ]) {
+    const html = await (await workerReq(`/?lang=${lang}`, {}, { PROVIDER_MODE: "portal" })).text();
+    const match = /<script>([\s\S]*?)<\/script>/.exec(html);
+    assert.ok(match, `portal/${lang}: missing waitlist script`);
+
+    const listeners = new Map();
+    let resetCalled = false;
+    const button = { disabled: false };
+    const form = {
+      action: "/api/waitlist",
+      querySelector: () => button,
+      addEventListener: (type, fn) => listeners.set(type, fn),
+      reset: () => { resetCalled = true; },
+    };
+    const output = { textContent: "" };
+    let nextStatus = 200;
+    const calls = [];
+    const context = vm.createContext({
+      document: {
+        getElementById: id => (id === "waitlist-form" ? form : id === "waitlist-output" ? output : null),
+      },
+      FormData: class { constructor() {} },
+      fetch: async (url, init) => {
+        calls.push({ url, method: init.method });
+        return { ok: nextStatus >= 200 && nextStatus < 300, status: nextStatus };
+      },
+    });
+    vm.runInContext(match[1], context);
+
+    const onSubmit = listeners.get("submit");
+    assert.equal(typeof onSubmit, "function");
+
+    await onSubmit({ preventDefault() {} });
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0].url, "/api/waitlist");
+    assert.equal(calls[0].method, "POST");
+    assert.equal(resetCalled, true);
+    assert.equal(button.disabled, false);
+    assert.ok(output.textContent.includes(expectedSuccess), `portal/${lang}: expected success text`);
+
+    nextStatus = 400;
+    await onSubmit({ preventDefault() {} });
+    assert.ok(output.textContent.includes(expectedInvalid), `portal/${lang}: expected invalid text`);
   }
 });

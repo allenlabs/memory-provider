@@ -6,11 +6,13 @@ compatibility_date = "2026-01-01"
 compatibility_flags = ["nodejs_compat"]
 
 [vars]
-# Provider mode segregation: "sealed" or "connected" (omit for unified local dev).
+# Provider mode segregation: "sealed", "connected", or "portal" (omit for unified local dev).
 # - sealed: allows Sealed profile operations only; rejects Connected (Share/Assist/
 #   connector plaintext) with 403 pointing to https://connected.itnory.allenlabs.org.
 # - connected: allows Connected profile operations only; rejects Sealed with 403
 #   pointing to https://sealed.itnory.allenlabs.org.
+# - portal: main portal landing (Sealed/Connected mode selection + waitlist only);
+#   data APIs (/records, etc.) return 403 with mode-selection guidance.
 # PROVIDER_MODE = "sealed"
 # Required in production: Allen Labs Auth JWKS endpoint for Bearer JWT verification.
 # Leave unset only for local development (enables dev bearer owner-id fallback).

@@ -14,6 +14,24 @@ const translations = {
     modeAllDesc: "모든 프로파일(Sealed · Connected)이 활성화되어 있어요.",
     modeSwitchToConnected: "Connected 모드로 이동",
     modeSwitchToSealed: "Sealed 모드로 이동",
+    modeBackToPortal: "메인으로 돌아가기",
+    portalTitle: "Itnory — 모드 선택 (Sealed / Connected)",
+    portalBadge: "메인 포털",
+    portalModeDesc: "모드 선택 및 대기 명단 전용 포털이에요. 데이터 API는 각 모드 서브도메인에서 제공돼요.",
+    portalHeadline: "내 메모리의 보호 수준을<br>직접 선택하세요",
+    portalIntro: "Itnory는 보안 보장을 물리적으로 분리하기 위해 Sealed와 Connected 두 모드를 별도 서브도메인으로 운영해요. 아래에서 각 모드의 설명과 보장 범위를 확인한 뒤 원하는 모드로 이동하거나, 먼저 베타 대기 명단에 등록해 보세요.",
+    portalChooseLabel: "모드 선택",
+    portalGuaranteeLabel: "보장 범위",
+    portalSealedBadge: "암호문 전용",
+    portalSealedSummary: "메모리를 Itnory로 보내기 전에 내 기기에서 암호화해요. 암호화된 메모리만 저장되며 Itnory 운영자도 내용을 읽을 수 없어요. Sealed 프로파일 연산과 암호문 외부 저장소 동기화만 허용돼요.",
+    portalSealedGuarantee: "Itnory Provider(서버·DB·운영자)는 평문이나 복호화 키를 절대 보지 못해요. 단, Notion, EdgeEver, Obsidian 같은 외부 저장소를 선택하면 해당 외부 저장소 운영자에 대해서는 보장하지 않아요.",
+    portalSealedCta: "Sealed 모드로 이동",
+    portalConnectedBadge: "공유 · Assist · 커넥터",
+    portalConnectedSummary: "원하는 메모리만 골라 지정한 사람과 공유(Share)할 수 있고, 내가 Assist 접근을 직접 허용한 경우에만 메모리 원문을 검색·처리해요. 외부 커넥터 평문 동기화도 명시적 connector_plaintext grant 하에서만 동작해요.",
+    portalConnectedGuarantee: "Share 레코드는 암호문으로만 저장돼요. Assist 평문 저장·검색과 외부 커넥터 평문 전송은 사용자가 명시적으로 발급한 grant 범위 내에서만 허용되며 모든 노출이 기록돼요. Sealed 배포와 DB·JWT audience가 물리적으로 분리돼요.",
+    portalConnectedCta: "Connected 모드로 이동",
+    portalApiNotice: "이 메인 포털은 모드 선택과 대기 명단 등록 전용이에요. 데이터 API(/records, /search, /grants 등)는 선택한 모드의 서브도메인에서만 호출할 수 있어요. 모드 간 이동은 설정 변경이 아니라 export/import 마이그레이션으로 진행돼요.",
+    portalWaitlistTitle: "베타 대기 명단 등록",
     headline: "AI 에이전트는 기억하고<br>내 정보는 내가 지켜요",
     intro: "AI 에이전트가 내 취향과 진행 중인 프로젝트를 기억해요. Sealed를 쓰면 메모리를 Itnory로 보내기 전에 내 기기에서 암호화해요. 암호를 풀 수 있는 키는 나만 가지고 있어요.",
     email: "이메일 주소",
@@ -106,6 +124,24 @@ const translations = {
     modeAllDesc: "All profiles (Sealed and Connected) are enabled on this instance.",
     modeSwitchToConnected: "Switch to Connected mode",
     modeSwitchToSealed: "Switch to Sealed mode",
+    modeBackToPortal: "Back to main portal",
+    portalTitle: "Itnory — Choose a Mode (Sealed / Connected)",
+    portalBadge: "Main portal",
+    portalModeDesc: "Mode selection and waitlist portal only. Data APIs are served on each mode’s dedicated subdomain.",
+    portalHeadline: "Choose how your<br>agent memory is protected",
+    portalIntro: "Itnory operates Sealed and Connected as two physically separated deployments on dedicated subdomains. Review each mode’s description and guarantee scope below to open the mode you need, or join the beta waitlist first.",
+    portalChooseLabel: "Choose a provider mode",
+    portalGuaranteeLabel: "Guarantee scope",
+    portalSealedBadge: "Ciphertext only",
+    portalSealedSummary: "Your device encrypts each memory before it reaches Itnory. Only encrypted memory content is stored, so even our operators can’t read it. Accepts Sealed profile operations and ciphertext-only external sync.",
+    portalSealedGuarantee: "The Itnory Provider (servers, database, and operators) never sees plaintext or decryption keys. If you choose an external store such as Notion, EdgeEver, or Obsidian, that guarantee doesn’t cover the external store’s operator.",
+    portalSealedCta: "Open Sealed mode",
+    portalConnectedBadge: "Share · Assist · Connectors",
+    portalConnectedSummary: "Share selected memories with chosen recipients (Share), and let Itnory search or process readable content only when you explicitly grant Assist access. External connector plaintext sync also requires an explicit connector_plaintext grant.",
+    portalConnectedGuarantee: "Share records remain ciphertext-only. Assist plaintext storage, server-side search, and external connector plaintext sync occur only within explicit user grants with exposure logging. Physically separated from Sealed with its own database and JWT audience.",
+    portalConnectedCta: "Open Connected mode",
+    portalApiNotice: "This main portal is for mode selection and waitlist registration only. Data APIs (such as /records, /search, and /grants) are served exclusively on each mode’s subdomain. Switching modes requires an explicit export/import migration, not an in-place toggle.",
+    portalWaitlistTitle: "Join the beta waitlist",
     headline: "Memory for your agents.<br>Private by design.",
     intro: "Let your AI agents remember your preferences and projects. With Sealed, your device encrypts each memory before it reaches Itnory. Only you hold the keys.",
     email: "Email address",
@@ -218,21 +254,29 @@ function hostOf(url) {
   }
 }
 
-function renderModeBar(mode, copy, sealedUrl, connectedUrl) {
+function renderModeBar(mode, copy, sealedUrl, connectedUrl, portalUrl) {
   const safeSealedUrl = escapeHtml(sealedUrl);
   const safeConnectedUrl = escapeHtml(connectedUrl);
+  const safePortalUrl = escapeHtml(portalUrl);
   const safeSealedHost = escapeHtml(hostOf(sealedUrl));
   const safeConnectedHost = escapeHtml(hostOf(connectedUrl));
+  const safePortalHost = escapeHtml(hostOf(portalUrl));
   if (mode === "sealed") {
     return `<section id="provider-mode" class="mode-bar" data-mode="sealed" aria-label="${copy.modeLabel}">
   <div class="mode-info"><strong>${copy.modeLabel}: ${copy.modeSealedName}</strong><span>${copy.modeSealedDesc}</span></div>
-  <a id="other-mode-link" class="mode-link" href="${safeConnectedUrl}">${copy.modeSwitchToConnected} (${safeConnectedHost}) &rarr;</a>
+  <div class="mode-links">
+    <a id="portal-home-link" class="mode-link" href="${safePortalUrl}">&larr; ${copy.modeBackToPortal} (${safePortalHost})</a>
+    <a id="other-mode-link" class="mode-link" href="${safeConnectedUrl}">${copy.modeSwitchToConnected} (${safeConnectedHost}) &rarr;</a>
+  </div>
 </section>`;
   }
   if (mode === "connected") {
     return `<section id="provider-mode" class="mode-bar" data-mode="connected" aria-label="${copy.modeLabel}">
   <div class="mode-info"><strong>${copy.modeLabel}: ${copy.modeConnectedName}</strong><span>${copy.modeConnectedDesc}</span></div>
-  <a id="other-mode-link" class="mode-link" href="${safeSealedUrl}">${copy.modeSwitchToSealed} (${safeSealedHost}) &rarr;</a>
+  <div class="mode-links">
+    <a id="portal-home-link" class="mode-link" href="${safePortalUrl}">&larr; ${copy.modeBackToPortal} (${safePortalHost})</a>
+    <a id="other-mode-link" class="mode-link" href="${safeSealedUrl}">${copy.modeSwitchToSealed} (${safeSealedHost}) &rarr;</a>
+  </div>
 </section>`;
   }
   return `<section id="provider-mode" class="mode-bar" data-mode="all" aria-label="${copy.modeLabel}">
@@ -244,13 +288,146 @@ function renderModeBar(mode, copy, sealedUrl, connectedUrl) {
 </section>`;
 }
 
+function renderPortalLanding(lang, copy, { sealedUrl, connectedUrl }) {
+  const safeSealedUrl = escapeHtml(sealedUrl);
+  const safeConnectedUrl = escapeHtml(connectedUrl);
+  const safeSealedHost = escapeHtml(hostOf(sealedUrl));
+  const safeConnectedHost = escapeHtml(hostOf(connectedUrl));
+  const waitlistText = JSON.stringify({
+    joining: copy.joining,
+    invalid: copy.invalid,
+    success: copy.success,
+    failure: copy.failure,
+  }).replace(/</g, "\\u003c");
+  const html = `<!doctype html>
+<html lang="${lang}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${copy.portalTitle}</title>
+<style>
+* { box-sizing:border-box }
+body { margin:0 auto; width:min(92%,1000px); background:#f7f8f2; color:#123e36; font:17px/1.55 system-ui,sans-serif }
+header, .card-head { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap }
+header { padding:22px 0; border-bottom:1px solid #ccd8cd }
+header strong { font-size:28px; letter-spacing:-1.5px }
+header span { margin-right:auto }
+span { background:#d5f6bc; padding:5px 14px; border-radius:30px; font-size:14px; font-weight:600 }
+nav a { color:inherit; padding:8px; text-decoration:none }
+nav a[aria-current="true"] { font-weight:bold; text-decoration:underline; text-underline-offset:5px }
+.mode-bar { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; margin:18px 0 0; padding:14px 18px; background:white; border:1px solid #ccd8cd; border-radius:14px; font-size:15px }
+.mode-info { display:flex; align-items:center; gap:10px; flex-wrap:wrap }
+.mode-info span { background:none; padding:0; border-radius:0; font-weight:400; color:#425f57 }
+.hero { text-align:center; padding:clamp(36px,6vw,72px) 0 28px }
+h1 { font:normal clamp(38px,6.5vw,72px)/1.05 Georgia,serif; letter-spacing:-.04em; margin:0 }
+h2 { margin:0; letter-spacing:-1px }
+p { color:#425f57; margin:12px 0 0 }
+.hero p { max-width:650px; margin:20px auto 0 }
+.mode-choices { display:flex; gap:20px; flex-wrap:wrap; margin:12px 0 32px }
+.mode-card { flex:1 1 340px; display:flex; flex-direction:column; background:white; padding:28px; border:1px solid #dbe2d9; border-radius:18px }
+.mode-card-badge { background:#eef3ea; color:#123e36 }
+.guarantee-box { margin:18px 0 22px; padding:14px 16px; background:#f7f8f2; border:1px solid #dbe2d9; border-radius:12px; font-size:15px; color:#2b4b43 }
+.guarantee-box strong { display:block; color:#123e36; margin-bottom:4px }
+.mode-cta { display:inline-block; margin-top:auto; padding:13px 18px; border-radius:10px; background:#123e36; color:white; text-decoration:none; font-weight:600; text-align:center }
+.mode-cta:hover { background:#216554 }
+.waitlist-box { margin:0 0 28px; padding:28px; background:white; border:1px solid #dbe2d9; border-radius:18px }
+.waitlist-box form { display:flex; gap:12px; flex-wrap:wrap; max-width:540px; margin:16px 0 0 }
+input, button { font:inherit; padding:14px 18px; border-radius:10px }
+input { flex:2 1 220px; min-width:0; border:1px solid #96ada2; background:white; color:#123e36 }
+button { flex:1 0 auto; background:#123e36; color:white; border:none; cursor:pointer }
+button:hover { background:#216554 }
+button:disabled { opacity:.55; cursor:not-allowed }
+output { display:block; margin-top:12px; font-size:15px; color:#425f57 }
+.portal-note { margin:0 0 48px; font-size:15px }
+html:lang(ko) { word-break:keep-all }
+h1:lang(ko) { font-family:system-ui,sans-serif; line-height:1.2; font-size:clamp(30px,5.5vw,62px) }
+</style>
+</head>
+<body>
+<header><strong>Itnory</strong><span>${copy.beta}</span><nav aria-label="${copy.language}">
+  <a href="?lang=ko" lang="ko" aria-label="한국어" aria-current="${lang === 'ko'}">KO</a>
+  <a href="?lang=en" lang="en" aria-label="English" aria-current="${lang === 'en'}">EN</a>
+</nav></header>
+<main data-mode="portal">
+<section id="provider-mode" class="mode-bar" data-mode="portal" aria-label="${copy.modeLabel}">
+  <div class="mode-info"><strong>${copy.portalBadge}</strong><span>${copy.portalModeDesc}</span></div>
+</section>
+<section class="hero">
+<h1>${copy.portalHeadline}</h1>
+<p>${copy.portalIntro}</p>
+</section>
+<section id="mode-selector" class="mode-choices" aria-label="${copy.portalChooseLabel}">
+<article id="mode-card-sealed" class="mode-card">
+  <div class="card-head"><h2>${copy.modeSealedName}</h2><span class="mode-card-badge">${copy.portalSealedBadge}</span></div>
+  <p>${copy.portalSealedSummary}</p>
+  <div class="guarantee-box"><strong>${copy.portalGuaranteeLabel}</strong>${copy.portalSealedGuarantee}</div>
+  <a id="portal-sealed-link" class="mode-cta" href="${safeSealedUrl}">${copy.portalSealedCta} (${safeSealedHost}) &rarr;</a>
+</article>
+<article id="mode-card-connected" class="mode-card">
+  <div class="card-head"><h2>${copy.modeConnectedName}</h2><span class="mode-card-badge">${copy.portalConnectedBadge}</span></div>
+  <p>${copy.portalConnectedSummary}</p>
+  <div class="guarantee-box"><strong>${copy.portalGuaranteeLabel}</strong>${copy.portalConnectedGuarantee}</div>
+  <a id="portal-connected-link" class="mode-cta" href="${safeConnectedUrl}">${copy.portalConnectedCta} (${safeConnectedHost}) &rarr;</a>
+</article>
+</section>
+<section class="waitlist-box" aria-labelledby="waitlist-title">
+  <h2 id="waitlist-title">${copy.portalWaitlistTitle}</h2>
+  <p>${copy.note}</p>
+  <form id="waitlist-form" action="/api/waitlist" method="post">
+    <input type="email" name="email" aria-label="${copy.email}" autocomplete="email" placeholder="you@example.com" required maxlength="254">
+    <button>${copy.join}</button>
+  </form>
+  <output id="waitlist-output" aria-live="polite"></output>
+</section>
+<p class="portal-note">${copy.portalApiNotice}</p>
+<p class="portal-note">${copy.scope}</p>
+</main>
+<script>
+(() => {
+const text = ${waitlistText};
+const waitlistForm = document.getElementById("waitlist-form");
+const waitlistMessage = document.getElementById("waitlist-output");
+waitlistForm.addEventListener("submit", async event => {
+  event.preventDefault();
+  const button = waitlistForm.querySelector("button");
+  button.disabled = true;
+  waitlistMessage.textContent = text.joining;
+  try {
+    const response = await fetch(waitlistForm.action, { method: "POST", body: new FormData(waitlistForm) });
+    if (response.status === 400) {
+      waitlistMessage.textContent = text.invalid;
+    } else if (response.ok) {
+      waitlistMessage.textContent = text.success;
+      waitlistForm.reset();
+    } else throw new Error();
+  } catch {
+    waitlistMessage.textContent = text.failure;
+  } finally {
+    button.disabled = false;
+  }
+});
+})();
+</script>
+</body>
+</html>`;
+  return new Response(html, { headers: {
+    "Content-Type": "text/html; charset=utf-8",
+    "Content-Language": lang,
+    "Vary": "Accept-Language",
+  } });
+}
+
 export function landing(query, header, env = {}) {
   const lang = query === "ko" || query === "en" ? query : preferredLanguage(header);
   const copy = translations[lang];
   const mode = resolveProviderMode(env);
   const sealedUrl = providerModeUrl("sealed", env);
   const connectedUrl = providerModeUrl("connected", env);
-  const modeBarHtml = renderModeBar(mode, copy, sealedUrl, connectedUrl);
+  const portalUrl = providerModeUrl("portal", env);
+  if (mode === "portal") {
+    return renderPortalLanding(lang, copy, { sealedUrl, connectedUrl });
+  }
+  const modeBarHtml = renderModeBar(mode, copy, sealedUrl, connectedUrl, portalUrl);
   const sealedCardBadge = mode === "sealed"
     ? `<span class="mode-pill">${copy.modeCurrentBadge}</span>`
     : "";

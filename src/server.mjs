@@ -5,6 +5,8 @@ import {
   resolveProviderMode,
   ProviderModeError,
   InvalidProviderModeError,
+  createPortalModeError,
+  isDataApiPath,
 } from "./mode.mjs";
 import {
   MemoryRateLimiter,
@@ -41,6 +43,26 @@ export function createAppServer({
       }
       throw err;
     }
+    const currentNow = now();
+    const ip = clientIpOf(req);
+    const limit = parsePositiveInt(env?.RATE_LIMIT_PER_MIN, DEFAULT_API_LIMIT_PER_MIN);
+    if (providerMode === "portal") {
+      const rl = rateLimiter.check(
+        rateLimitKey("api", ip, null),
+        { limit, now: currentNow },
+      );
+      const rlHeaders = rateLimitHeaders(rl);
+      if (!rl.allowed) {
+        return send(res, 429, { error: "rate limit exceeded", retry_after: rl.retryAfter }, rlHeaders);
+      }
+      const pathname = new URL(req.url, "http://localhost").pathname;
+      if (isDataApiPath(pathname)) {
+        const err = createPortalModeError(`${req.method} ${pathname}`, env);
+        return send(res, 403, err.toJSON(), { "cache-control": "no-store", ...rlHeaders });
+      }
+      return send(res, 404, { error: "not found" }, rlHeaders);
+    }
+
     if (!defaultProvider) {
       defaultProvider = new Provider(undefined, { mode: providerMode, env });
     }
@@ -53,13 +75,10 @@ export function createAppServer({
           env,
         });
 
-    const currentNow = now();
     const auth = await authenticateRequest(req, env, {
       ...(fetchImpl ? { fetch: fetchImpl } : {}),
       now: currentNow,
     });
-    const ip = clientIpOf(req);
-    const limit = parsePositiveInt(env?.RATE_LIMIT_PER_MIN, DEFAULT_API_LIMIT_PER_MIN);
     const rl = rateLimiter.check(
       rateLimitKey("api", ip, auth.ok ? auth.owner : null),
       { limit, now: currentNow },

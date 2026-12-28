@@ -8,7 +8,11 @@
 // - Local dev (AUTH_JWKS_URL unset): keeps the dev bearer stub where the
 //   raw Bearer token is treated as the owner ID. Never use in production.
 
-import { resolveProviderMode, InvalidProviderModeError } from "./mode.mjs";
+import {
+  PROVIDER_MODES,
+  resolveProviderMode,
+  InvalidProviderModeError,
+} from "./mode.mjs";
 
 const MAX_TOKEN_LENGTH = 8192;
 const MAX_OWNER_LENGTH = 256;
@@ -309,11 +313,11 @@ export function resolveExpectedAudience(env = {}, mode = undefined) {
   if (!resolvedMode) {
     return rawAud || null;
   }
-  const opposite = resolvedMode === "sealed" ? "connected" : "sealed";
+  const conflictingModes = PROVIDER_MODES.filter(m => m !== resolvedMode);
   if (!rawAud) {
     return `itnory:${resolvedMode}`;
   }
-  if (audienceTargetsMode(rawAud, opposite)) {
+  if (conflictingModes.some(other => audienceTargetsMode(rawAud, other))) {
     throw new AuthError(
       `AUTH_AUDIENCE conflicts with PROVIDER_MODE=${resolvedMode}`,
       { status: 503, code: "auth_misconfigured" },

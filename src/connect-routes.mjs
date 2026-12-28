@@ -41,6 +41,7 @@ import {
   resolveProviderMode,
   ProviderModeError,
   InvalidProviderModeError,
+  assertNotPortalMode,
   assertModeAllowsOperation,
   assertModeAllowsProfile,
 } from "./mode.mjs";
@@ -297,6 +298,12 @@ export async function handleConnectRoutes(req, env, deps = {}) {
   const fetchImpl = deps.fetch ?? globalThis.fetch;
   const { owner = null, makeDriver } = deps;
   try {
+    const providerMode = resolveProviderMode(env);
+    assertNotPortalMode(
+      providerMode,
+      pathname === TEST_PATH ? "connector test" : "connector sync",
+      env,
+    );
     if (pathname === TEST_PATH) {
       return await testConnection(req, fetchImpl);
     }
