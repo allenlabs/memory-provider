@@ -137,6 +137,16 @@ database, copy `wrangler.toml.example` to `wrangler.toml` with your
 database id and `AUTH_JWKS_URL`, and `wrangler deploy`. The schema is
 created on first use.
 
+Production deployments run as two separate mode-separated workers — see
+[Deployment Mode Segregation](docs/segregation.md) for the rationale, the
+migration procedure, and the current enforcement gaps (the `PROVIDER_MODE`
+var is advisory only; no code reads it yet):
+
+- [`deploy/cloudflare/wrangler.sealed.toml.example`](deploy/cloudflare/wrangler.sealed.toml.example)
+  — Sealed mode (ciphertext only), dedicated D1 database and JWT audience.
+- [`deploy/cloudflare/wrangler.connected.toml.example`](deploy/cloudflare/wrangler.connected.toml.example)
+  — Connected mode (Share + Assist), its own D1 database and JWT audience.
+
 ## License
 
 AGPL-3.0. The AMS specification and agent plugin in the standard
